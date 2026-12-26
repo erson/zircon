@@ -1,6 +1,6 @@
 # Zircon Web Server Roadmap
 
-> **Status: v1.2-dev** | Last revised: 2026-04-27
+> **Status: v1.2-dev** | Last revised: 2026-12-26
 >
 > This document reflects the **actual** state of the codebase and a realistic path forward.
 > The previous roadmap was aspirational; this one is grounded in what exists.
@@ -36,7 +36,7 @@ src/platform/
 | Keep-Alive | ✅ Done | Connection reuse, timeout check |
 | event loop (epoll) | ✅ Done | Linux |
 | event loop (kqueue) | ✅ Done | macOS, FreeBSD, OpenBSD, NetBSD |
-| event loop (io_uring) | ❌ Missing | Only capability detection exists |
+| event loop (io_uring) | Experimental | Separate liburing build |
 | event loop (IOCP) | ❌ Missing | Only capability detection exists |
 | event loop (poll fallback) | ❌ Missing | Universal fallback |
 | sendfile (Linux) | ✅ Done | `sendfile()` |
@@ -56,11 +56,11 @@ src/platform/
 | Graceful shutdown | ✅ Done | SIGTERM/SIGINT handler |
 | Logger | ✅ Done | Levels, colors, file/console output |
 | Multi-threaded HTTP pipeline | ✅ Done | Per-worker connection_handler, timeout checking |
-| HTTPS (TLS) | ❌ Missing | Not started |
-| HTTP/2 | ❌ Missing | Not started |
+| HTTPS (TLS) | External | Optional Caddy frontend |
+| HTTP/2 | External | Optional Caddy frontend |
 | eBPF/XDP | ❌ Missing | Not started |
 | Directory listing | ❌ Missing | |
-| Range requests | ❌ Missing | |
+| Range requests | Single range | Multipart deferred |
 
 ### Critical Gap — RESOLVED
 
@@ -105,8 +105,8 @@ The multi-threaded pipeline is now fully operational. Each worker thread lazily 
 
 ### 2.1 io_uring Backend (Linux 5.1+)
 
-- [ ] Implement `src/platform/event_iouring.c`
-- [ ] Use `liburing` or raw syscall interface (prefer raw for zero-dependency)
+- [x] Implement `src/platform/event_uring.c`
+- [x] Use `liburing` or raw syscall interface (prefer raw for zero-dependency)
 - [ ] Benchmark vs epoll: target 2x throughput for small files
 - [ ] Runtime fallback: io_uring → epoll → poll
 
@@ -136,8 +136,8 @@ The multi-threaded pipeline is now fully operational. Each worker thread lazily 
 
 ### 3.2 HTTP Range Requests
 
-- [ ] Parse `Range: bytes=N-M` header
-- [ ] 206 Partial Content with `Content-Range`
+- [x] Parse `Range: bytes=N-M` header
+- [x] 206 Partial Content with `Content-Range`
 - [ ] Multi-range support (`bytes=0-1023,2048-4095`)
 
 ### 3.3 Directory Listings

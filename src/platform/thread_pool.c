@@ -4,6 +4,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -20,8 +21,6 @@ struct worker {
     socket_t listen_fd;
     thread_pool_t *pool;
     
-    volatile bool running;
-    
     worker_stats_t stats;
     
     worker_accept_cb on_accept;
@@ -34,7 +33,7 @@ struct thread_pool {
     worker_t *workers;
     unsigned int num_workers;
     bool pin_to_cpu;
-    volatile bool running;
+    atomic_bool running;
     
     worker_config_t config;
 };
@@ -174,9 +173,7 @@ static void *worker_thread_main(void *arg) {
     printf("Worker %u: listening on port %d (CPU %u)\n", 
            worker->id, pool->config.port, worker->id);
     
-    worker->running = true;
-    
-    while (worker->running && pool->running) {
+    while (pool->running) {
         int result = event_loop_run_once(worker->event_loop, 1000);
         if (result < 0 && result != ZIRCON_TIMEOUT) {
             break;
@@ -261,7 +258,6 @@ thread_pool_t *thread_pool_create(const thread_pool_config_t *config) {
         w->pool = pool;
         w->listen_fd = -1;
         w->event_loop = NULL;
-        w->running = false;
         w->on_accept = config->worker.on_accept;
         w->on_periodic = config->worker.on_periodic;
         w->userdata = config->worker.userdata;
@@ -282,6 +278,7 @@ int thread_pool_start(thread_pool_t *pool) {
         if (pthread_create(&w->thread, NULL, worker_thread_main, w) != 0) {
             fprintf(stderr, "Failed to create worker thread %u\n", i);
             pool->running = false;
+            for (unsigned int j = 0; j < i; j++) pthread_join(pool->workers[j].thread, NULL);
             return -1;
         }
     }
@@ -293,14 +290,6 @@ void thread_pool_stop(thread_pool_t *pool) {
     if (!pool || !pool->running) return;
     
     pool->running = false;
-    
-    for (unsigned int i = 0; i < pool->num_workers; i++) {
-        worker_t *w = &pool->workers[i];
-        w->running = false;
-        if (w->event_loop) {
-            event_loop_stop(w->event_loop);
-        }
-    }
     
     for (unsigned int i = 0; i < pool->num_workers; i++) {
         worker_t *w = &pool->workers[i];

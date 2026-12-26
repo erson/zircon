@@ -1,27 +1,17 @@
+<img src="docs/site/zircon.svg" width="64" alt="">
+
 # Zircon
 
-Zircon is a small static HTTP/1.1 web server written in C. It is an
-AI-assisted systems-programming experiment: the goal is to make the project
-more testable and easier to review while documenting what is implemented, what
-is not implemented, and what still needs hardening.
+A small, experimental HTTP/1.1 static file server written in C. The default
+build needs a C compiler, Make and POSIX threads. It uses kqueue on macOS and
+epoll on Linux. Python 3 is used for tests and the optional terminal dashboard.
 
-Zircon is **not production-ready** and is not intended to replace nginx, Caddy,
-or another maintained production web server. Treat it as experimental code for
-learning, testing, and review.
+**For development and review.** The C server has no native TLS or HTTP/2.
+Keep it on loopback while experimenting. This AI-assisted project has not
+undergone an independent production security review.
 
-## Current focus
-
-The project is being hardened incrementally with:
-
-- unit and integration tests
-- stricter build modes and sanitizers
-- fuzz targets for parsing/path code
-- reproducible benchmark scripts
-- a documented threat model
-- honest documentation for AI-assisted development
-
-Some of these items are still planned rather than complete. See the linked docs
-below for current status and limitations.
+[Quick start](#try-it-locally) · [Deployment](docs/operations.md) ·
+[Benchmarks](docs/benchmarks.md) · [Roadmap](ROADMAP.md)
 
 ## Implemented / not implemented
 
@@ -32,7 +22,11 @@ below for current status and limitations.
 - Optional HTTP keep-alive
 - kqueue/epoll event backends where supported by the platform layer
 - Platform sendfile support with a userspace fallback
-- ETag / `If-None-Match` cache validation
+- Single byte ranges (206 and 416), suffix and open-ended ranges
+- Precompressed Brotli and gzip files with quality-based negotiation
+- ETag and Last-Modified validation, including exact If-Modified-Since matches
+- Optional JSON access logs and a [terminal dashboard](docs/operations.md)
+- Optional Linux io_uring polling via liburing (`make uring`)
 - MIME type selection by extension, with limited magic-byte fallback
 - IP-based rate limiting
 - Basic defensive response headers such as CSP, `X-Frame-Options`, and
@@ -40,7 +34,7 @@ below for current status and limitations.
 - Request size limits and connection timeouts
 - Config file support
 
-### Not implemented
+### Outside the native server
 
 - TLS / HTTPS termination
 - HTTP/2
@@ -56,7 +50,9 @@ below for current status and limitations.
 
 ```bash
 make
-./bin/zircon --root www --keep-alive
+./bin/zircon check --config conf/server.conf
+./bin/zircon serve --root www --keep-alive
+# In another terminal
 curl -i http://127.0.0.1:8000/
 ```
 
@@ -71,7 +67,11 @@ make test
 ## Usage
 
 ```text
-Usage: ./bin/zircon [OPTIONS]
+Usage: ./bin/zircon [serve|check] [OPTIONS]
+  init               Create zircon.conf without overwriting it
+  check              Validate configuration and web root
+  serve              Listen for HTTP requests (default)
+  --json-log         Report completed requests to stderr
 Options:
   --config FILE      Load config from FILE
   --platform-info    Show platform capabilities
@@ -85,6 +85,11 @@ Options:
 ```
 
 ## Configuration file
+
+Use `bin/zircon init` to create `zircon.conf`, then pass it explicitly with
+`--config zircon.conf`. CLI values override file values. Unknown keys, invalid
+IPv4 addresses, invalid numbers and inaccessible roots fail startup.
+Paths are relative to the working directory. Symlinks below the root are refused.
 
 Example `conf/server.conf`:
 
@@ -112,7 +117,7 @@ zircon/
 ├── include/             # Public/internal headers
 ├── test/                # C and shell-based tests
 ├── docs/                # Security, audit, benchmark, and hardening notes
-├── fuzz/                # Planned fuzz targets and seed corpora
+├── fuzz/                # Request parser fuzz target
 ├── www/                 # Default web root
 ├── conf/                # Example configuration
 └── Makefile
@@ -138,16 +143,15 @@ make test         # Run the current test suite
 ## Testing
 
 ```bash
-make test
-make test-unit
-make test-security
-make test-performance
-./test/edge_case_test.sh
+make strict       # Clean build with warnings as errors
+make test         # Unit, CLI, single-server and two-worker HTTP tests
+make sanitize     # Live HTTP test under ASan and UBSan
+make fuzz         # Clang with libFuzzer, see fuzz/README.md
 ```
 
-Some tests are older integration scripts and are being cleaned up as the project
-is hardened. Optional tools should be skipped gracefully rather than becoming
-mandatory for a normal build.
+`make test-all` retains the legacy shell runner with extra environment requirements.
+To serve the [offline guide](docs/site/index.html), run
+`bin/zircon serve --root docs/site` and open http://127.0.0.1:8000/.
 
 ## Architecture overview
 
@@ -182,7 +186,7 @@ See:
 
 No headline performance claim is made here. Benchmark results should be reported
 with the exact command, hardware/OS, compiler, git commit, server command, and
-raw benchmark output. Reproducible benchmark tooling is planned under `bench/`
+raw benchmark output. The comparison script lives under `bench/`
 and documented in `docs/benchmarks.md`.
 
 ## Limitations

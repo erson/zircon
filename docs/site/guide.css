@@ -1,0 +1,8 @@
+body { margin: auto; max-width: 49rem; padding: 2rem 6vw 5rem; background: #f6f8f4; color: #102e34; font: 1.1rem/1.6 system-ui,sans-serif }
+header { display: flex; align-items: center; gap: .8rem; font-size: 1.45rem; font-weight: 700; border-bottom: 1px solid #c5d4cf; padding-bottom: 1.4rem }
+header a { margin-left: auto; font-size: 1rem }
+a,.tag { color: #086758 }
+.tag { margin-top: 4rem; font: 700 .84rem monospace; text-transform: uppercase; letter-spacing: .07em }
+h1 { margin: .35em 0; font-size: clamp(2.5rem,7vw,4.25rem); line-height: 1.08; letter-spacing: -.055em }
+h2 { margin: 2.1em 0 .3em; line-height: 1.25; letter-spacing: -.03em }
+pre { background: #102e34; color: #92f3d4; padding: 1.35rem; overflow: auto; border-radius: .7rem; font-size: .95rem }

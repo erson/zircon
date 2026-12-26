@@ -71,7 +71,7 @@ void log_init(const char *filename) {
 /* Write log message */
 void log_write(log_level_t level, const char *fmt, ...) {
     /* Check if this level should be logged */
-    if (level < current_level) {
+    if (!fmt || level < current_level || level >= LOG_LEVEL_COUNT) {
         return;
     }
     

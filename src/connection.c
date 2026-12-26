@@ -21,10 +21,8 @@
 
 typedef enum {
     CONN_STATE_READING,
-    CONN_STATE_PROCESSING,
     CONN_STATE_SENDING_HEADERS,
     CONN_STATE_SENDING_BODY,
-    CONN_STATE_DONE
 } conn_state_t;
 
 typedef struct {
@@ -38,10 +36,13 @@ typedef struct {
     size_t write_offset;
     int file_fd;
     off_t file_offset;
-    size_t file_size;
+    size_t file_end;
     char client_ip[INET_ADDRSTRLEN];
     time_t last_activity;
     bool keep_alive;
+    bool head;
+    int status;
+    struct timespec started;
     connection_handler_t *handler;
     connection_close_cb close_cb;
     void *close_cb_userdata;
@@ -49,6 +50,7 @@ typedef struct {
 
 struct connection_handler {
     server_config_t config;
+    int root_fd;
     rate_limiter_t *rate_limiter;
     connection_t *connections[MAX_CONNECTIONS];
     time_t last_timeout_check;
@@ -58,42 +60,9 @@ struct connection_handler {
 
 static void get_timestamp(char *buffer, size_t size) {
     time_t now = time(NULL);
-    struct tm *tm_info = localtime(&now);
+    struct tm local;
+    struct tm *tm_info = localtime_r(&now, &local);
     strftime(buffer, size, "%Y-%m-%d %H:%M:%S", tm_info);
-}
-
-static bool has_path_traversal(const char *path, const char *root_dir) {
-    if (!path) return true;
-    if (strstr(path, "..") || strstr(path, "//") || strstr(path, "\\")) return true;
-    if (path[0] != '/') return true;
-
-    char root_path[PATH_MAX];
-    char requested_path[PATH_MAX];
-    char *root_real = realpath(root_dir, root_path);
-    if (!root_real) return true;
-
-    snprintf(requested_path, sizeof(requested_path), "%s%s", root_dir, path);
-    char *req_real = realpath(requested_path, NULL);
-
-    if (!req_real) {
-        char *last_slash = strrchr(requested_path, '/');
-        if (last_slash) {
-            *last_slash = '\0';
-            req_real = realpath(requested_path, NULL);
-            if (!req_real) return true;
-            if (strncmp(req_real, root_path, strlen(root_path)) != 0) {
-                free(req_real);
-                return true;
-            }
-            free(req_real);
-            return false;
-        }
-        return true;
-    }
-
-    bool result = (strncmp(req_real, root_path, strlen(root_path)) == 0);
-    free(req_real);
-    return !result;
 }
 
 static bool is_allowed_file_type(const char *path) {
@@ -115,40 +84,27 @@ static bool is_allowed_file_type(const char *path) {
     return false;
 }
 
-static bool build_file_path(const char *request_path, const char *root_dir,
-                            char *filepath, size_t size) {
-    if (!request_path || !filepath || size < 5) return false;
-    if (has_path_traversal(request_path, root_dir)) return false;
-    if (!is_allowed_file_type(request_path)) return false;
-
-    strncpy(filepath, root_dir, size);
-    filepath[size - 1] = '\0';
-
-    if (strcmp(request_path, "/") == 0) {
-        strncat(filepath, "/index.html", size - strlen(filepath) - 1);
-        return true;
+// Resolve every component relative to the already-open directory.
+static int open_asset(int root, const char *path, const char *suffix, struct stat *st) {
+    char name[272];
+    snprintf(name, sizeof(name), "%s%s", path + 1, suffix);
+    char *part = name, *slash;
+    int dir = root;
+    while ((slash = strchr(part, '/'))) {
+        *slash = 0;
+        int next = openat(dir, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+        if (dir != root) close(dir);
+        if (next < 0) return -1;
+        dir = next;
+        part = slash + 1;
     }
-
-    size_t len = strlen(request_path);
-    if (len > 0 && request_path[len - 1] == '/') {
-        strncat(filepath, request_path, size - strlen(filepath) - 1);
-        strncat(filepath, "index.html", size - strlen(filepath) - 1);
-        return true;
+    int fd = openat(dir, part, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    if (dir != root) close(dir);
+    if (fd >= 0 && (fstat(fd, st) || !S_ISREG(st->st_mode))) {
+        close(fd);
+        return -1;
     }
-
-    strncat(filepath, request_path, size - strlen(filepath) - 1);
-    return true;
-}
-
-static bool check_keep_alive(const char *request) {
-    const char *conn_header = strcasestr(request, "Connection:");
-    if (!conn_header) return true;
-
-    conn_header += 11;
-    while (*conn_header == ' ') conn_header++;
-
-    if (strncasecmp(conn_header, "close", 5) == 0) return false;
-    return true;
+    return fd;
 }
 
 /* ── Connection Lifecycle ─────────────────────────────────────── */
@@ -164,7 +120,7 @@ static connection_t *connection_create(socket_t fd, connection_handler_t *handle
                       ? handler->config.max_request_size
                       : DEFAULT_READ_BUFFER_SIZE;
 
-    conn->read_buf = malloc(buf_size);
+    conn->read_buf = malloc(buf_size + 1);
     if (!conn->read_buf) {
         free(conn);
         return NULL;
@@ -195,6 +151,7 @@ static void connection_destroy(connection_t *conn) {
 
 static void connection_reset(connection_t *conn) {
     conn->state = CONN_STATE_READING;
+    conn->head = false;
     conn->read_len = 0;
     free(conn->write_buf);
     conn->write_buf = NULL;
@@ -205,13 +162,14 @@ static void connection_reset(connection_t *conn) {
         conn->file_fd = -1;
     }
     conn->file_offset = 0;
-    conn->file_size = 0;
+    conn->file_end = 0;
     conn->last_activity = time(NULL);
 }
 
 /* ── Response Generation ──────────────────────────────────────── */
 
 static void send_error_response(connection_t *conn, int status, const char *message) {
+    conn->status = status;
     char headers[1024];
     const char *connection_header = conn->keep_alive ? "keep-alive" : "close";
 
@@ -225,6 +183,7 @@ static void send_error_response(connection_t *conn, int status, const char *mess
     add_security_headers(headers + header_len, sizeof(headers) - header_len);
     strncat(headers, "\r\n", sizeof(headers) - strlen(headers) - 1);
 
+    if (conn->head) message = "";
     size_t total_len = strlen(headers) + strlen(message);
     conn->write_buf = malloc(total_len + 1);
     if (conn->write_buf) {
@@ -246,120 +205,126 @@ static void process_request(connection_t *conn) {
 
     if (!http_parse_request(conn->read_buf, conn->read_len, &req)) {
         printf("[%s] Bad request from %s\n", ts, conn->client_ip);
+        conn->keep_alive = false;
         send_error_response(conn, 400, "Bad Request");
-        conn->keep_alive = false;
         return;
     }
 
-    if (conn->handler->config.keep_alive) {
-        conn->keep_alive = check_keep_alive(conn->read_buf);
+    conn->head = req.method == HTTP_HEAD;
+    char value[1024];
+    if (http_header(conn->read_buf, "Transfer-Encoding", value, sizeof(value)) ||
+        (http_header(conn->read_buf, "Content-Length", value, sizeof(value)) && strcmp(value, "0"))) {
+        conn->keep_alive = false;
+        send_error_response(conn, 400, "Bad Request");
+        return;
     }
+    if (strcmp(req.version, "HTTP/1.1") ||
+        (http_header(conn->read_buf, "Connection", value, sizeof(value)) && !strcasecmp(value, "close")))
+        conn->keep_alive = false;
 
-    printf("[%s] %s %s from %s\n", ts,
-           req.method == HTTP_GET ? "GET" : req.method == HTTP_HEAD ? "HEAD" : "OTHER",
-           req.path, conn->client_ip);
-
-    if (req.method != HTTP_GET && req.method != HTTP_HEAD) {
+    if (req.method != HTTP_GET && !conn->head) {
+        conn->keep_alive = false;
         send_error_response(conn, 405, "Method Not Allowed");
-        conn->keep_alive = false;
         return;
     }
-
-    if (!is_allowed_file_type(req.path)) {
+    req.path[strcspn(req.path, "?")] = 0;
+    const char *path = !strcmp(req.path, "/") ? "/index.html" : req.path;
+    if (*path != '/' || strstr(path, "..") || strstr(path, "//") ||
+        strchr(path, '\\') || !is_allowed_file_type(path)) {
         send_error_response(conn, 403, "Forbidden");
         return;
     }
-
-    const char *root = conn->handler->config.root_dir[0]
-                       ? conn->handler->config.root_dir
-                       : "www";
-
-    char filepath[512];
-    if (!build_file_path(req.path, root, filepath, sizeof(filepath))) {
-        send_error_response(conn, 403, "Forbidden");
-        return;
-    }
-
     if (!rate_limiter_check(conn->handler->rate_limiter, conn->client_ip)) {
-        send_error_response(conn, 429, "Too Many Requests");
         conn->keep_alive = false;
+        send_error_response(conn, 429, "Too Many Requests");
         return;
     }
 
-    conn->file_fd = open(filepath, O_RDONLY);
+    int root = conn->handler->root_fd;
+    struct stat st;
+    conn->file_fd = open_asset(root, path, "", &st);
     if (conn->file_fd < 0) {
         send_error_response(conn, 404, "Not Found");
         return;
     }
-
-    struct stat st;
-    if (fstat(conn->file_fd, &st) < 0) {
-        close(conn->file_fd);
-        conn->file_fd = -1;
-        send_error_response(conn, 500, "Internal Server Error");
-        return;
+    const char *encoding = "";
+    if (http_header(conn->read_buf, "Accept-Encoding", value, sizeof(value))) {
+        int br = http_quality(value, "br"), gz = http_quality(value, "gzip");
+        int identity = http_quality(value, "identity");
+        for (int i = 0; i < 2 && (br || gz); i++) {
+            bool brotli = br >= gz;
+            if ((brotli ? br : gz) < identity) break;
+            struct stat variant;
+            int fd = open_asset(root, path, brotli ? ".br" : ".gz", &variant);
+            if (fd >= 0 && variant.st_mtime >= st.st_mtime) {
+                close(conn->file_fd);
+                conn->file_fd = fd;
+                st = variant;
+                encoding = brotli ? "Content-Encoding: br\r\n" : "Content-Encoding: gzip\r\n";
+                break;
+            }
+            if (fd >= 0) close(fd);
+            if (brotli) br = 0;
+            else gz = 0;
+        }
+        if (!*encoding && !identity) {
+            close(conn->file_fd);
+            conn->file_fd = -1;
+            send_error_response(conn, 406, "Not Acceptable");
+            return;
+        }
     }
 
-    conn->file_size = st.st_size;
-    conn->file_offset = 0;
-
-    const char *mime_type = http_get_mime_type(filepath);
-    char *etag = http_generate_etag(st.st_mtime, st.st_size);
-    const char *connection_header = conn->keep_alive ? "keep-alive" : "close";
-
-    if (etag && http_check_etag_match(conn->read_buf, etag)) {
-        char headers[512];
-        int len = snprintf(headers, sizeof(headers),
-            "HTTP/1.1 304 Not Modified\r\n"
-            "ETag: %s\r\n"
-            "Cache-Control: max-age=86400\r\n"
-            "Connection: %s\r\n", etag, connection_header);
-        add_security_headers(headers + len, sizeof(headers) - len);
-        strncat(headers, "\r\n", sizeof(headers) - strlen(headers) - 1);
-
-        conn->write_buf = strdup(headers);
-        conn->write_len = strlen(headers);
-        conn->write_offset = 0;
-        conn->state = CONN_STATE_SENDING_HEADERS;
-        conn->file_size = 0;
-
-        close(conn->file_fd);
-        conn->file_fd = -1;
-        free(etag);
-
-        printf("[%s] %s - 304 Not Modified\n", ts, conn->client_ip);
-        return;
+    struct tm utc;
+    char date[64], etag[128], range[128] = "", content[192] = "";
+    gmtime_r(&st.st_mtime, &utc);
+    strftime(date, sizeof(date), "%a, %d %b %Y %H:%M:%S GMT", &utc);
+#ifdef __APPLE__
+    long ns = st.st_mtimespec.tv_nsec;
+#else
+    long ns = st.st_mtim.tv_nsec;
+#endif
+    size_t length = st.st_size, start = 0, end = length;
+    snprintf(etag, sizeof(etag), "W/\"%llx-%lx-%zx-%llx\"", (unsigned long long)st.st_mtime,
+             ns, length, (unsigned long long)st.st_ino);
+    int status = 200;
+    if (http_check_etag_match(conn->read_buf, etag) ||
+        (!http_header(conn->read_buf, "If-None-Match", value, sizeof(value)) &&
+         http_header(conn->read_buf, "If-Modified-Since", value, sizeof(value)) && !strcmp(date, value))) {
+        status = 304;
+    } else if (!conn->head && !http_header(conn->read_buf, "If-Range", value, sizeof(value)) &&
+               http_header(conn->read_buf, "Range", value, sizeof(value))) {
+        status = http_range(value, length, &start, &end);
     }
-
-    char headers[1024];
-    int header_len = snprintf(headers, sizeof(headers),
-        "HTTP/1.1 200 OK\r\n"
-        "Content-Type: %s\r\n"
-        "Content-Length: %zu\r\n"
-        "Connection: %s\r\n",
-        mime_type, (size_t)st.st_size, connection_header);
-
-    if (etag) {
-        header_len += snprintf(headers + header_len, sizeof(headers) - header_len,
-            "ETag: %s\r\nCache-Control: max-age=86400\r\n", etag);
-        free(etag);
+    if (status == 206)
+        snprintf(range, sizeof(range), "Content-Range: bytes %zu-%zu/%zu\r\n", start, end - 1, length);
+    if (status == 416) {
+        snprintf(range, sizeof(range), "Content-Range: bytes */%zu\r\n", length);
+        encoding = "";
+        end = 0;
     }
-
-    add_security_headers(headers + header_len, sizeof(headers) - header_len);
-    strncat(headers, "\r\n", sizeof(headers) - strlen(headers) - 1);
-
+    if (status != 304)
+        snprintf(content, sizeof(content), "Content-Type: %s\r\nContent-Length: %zu\r\n",
+                 http_get_mime_type(path), end - start);
+    const char *reason = status == 206 ? "Partial Content" : status == 304 ? "Not Modified" :
+                         status == 416 ? "Range Not Satisfiable" : "OK";
+    char headers[1536];
+    int n = snprintf(headers, sizeof(headers),
+        "HTTP/1.1 %d %s\r\n%s%s%sAccept-Ranges: bytes\r\nVary: Accept-Encoding\r\n"
+        "ETag: %s\r\nLast-Modified: %s\r\nCache-Control: %s\r\nConnection: %s\r\n",
+        status, reason, content, encoding, range, etag, date,
+        status == 416 ? "no-store" : "no-cache", conn->keep_alive ? "keep-alive" : "close");
+    add_security_headers(headers + n, sizeof(headers) - n);
+    strcat(headers, "\r\n");
     conn->write_buf = strdup(headers);
+    if (!conn->write_buf) return;
     conn->write_len = strlen(headers);
-    conn->write_offset = 0;
-
-    if (req.method == HTTP_HEAD) {
-        conn->file_size = 0;
-        close(conn->file_fd);
-        conn->file_fd = -1;
-    }
-
+    conn->status = status;
+    conn->file_offset = start;
+    conn->file_end = conn->head || status == 304 ? 0 : end;
     conn->state = CONN_STATE_SENDING_HEADERS;
-    printf("[%s] %s - 200 OK - %zu bytes\n", ts, conn->client_ip, (size_t)st.st_size);
+    printf("[%s] %s %d %zu bytes\n", ts, conn->client_ip, status,
+           conn->file_end ? end - start : 0);
 }
 
 /* ── Connection I/O Handlers ──────────────────────────────────── */
@@ -383,6 +348,21 @@ static void close_connection(connection_handler_t *handler,
     handler->connections[fd] = NULL;
 }
 
+static void finish_response(connection_t *conn, event_loop_t *loop) {
+    if (conn->handler->config.json_log) {
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        double ms = (now.tv_sec - conn->started.tv_sec) * 1000.0 +
+                    (now.tv_nsec - conn->started.tv_nsec) / 1000000.0;
+        fprintf(stderr, "{\"time\":%lld,\"status\":%d,\"duration_ms\":%.3f}\n",
+                (long long)time(NULL), conn->status, ms);
+    }
+    if (conn->keep_alive && event_loop_modify(loop, conn->fd, EVENT_READ) == ZIRCON_OK)
+        connection_reset(conn);
+    else
+        close_connection(conn->handler, loop, conn);
+}
+
 static void on_connection_event(event_loop_t *loop, socket_t fd,
                                  event_flags_t events, void *userdata) {
     connection_handler_t *handler = userdata;
@@ -398,18 +378,8 @@ static void on_connection_event(event_loop_t *loop, socket_t fd,
     }
 
     if ((events & EVENT_READ) && conn->state == CONN_STATE_READING) {
-        size_t remaining = conn->read_buf_size - conn->read_len - 1;
-
-        if (remaining == 0) {
-            char ts[32];
-            get_timestamp(ts, sizeof(ts));
-            printf("[%s] Request too large from %s\n", ts, conn->client_ip);
-            send_error_response(conn, 413, "Request Entity Too Large");
-            conn->keep_alive = false;
-            conn->state = CONN_STATE_SENDING_HEADERS;
-            event_loop_modify(loop, fd, EVENT_WRITE);
-            return;
-        }
+        if (!conn->read_len && handler->config.json_log) clock_gettime(CLOCK_MONOTONIC, &conn->started);
+        size_t remaining = conn->read_buf_size - conn->read_len;
 
         ssize_t n = read(fd, conn->read_buf + conn->read_len, remaining);
 
@@ -422,12 +392,19 @@ static void on_connection_event(event_loop_t *loop, socket_t fd,
         conn->read_len += n;
         conn->read_buf[conn->read_len] = '\0';
 
-        if (strstr(conn->read_buf, "\r\n\r\n")) {
-            conn->state = CONN_STATE_PROCESSING;
-            process_request(conn);
+        char *end = strstr(conn->read_buf, "\r\n\r\n");
+        if (end || conn->read_len == conn->read_buf_size) {
+            if (!end) {
+                conn->keep_alive = false;
+                send_error_response(conn, 413, "Request Entity Too Large");
+            } else {
+                if (end + 4 != conn->read_buf + conn->read_len) conn->keep_alive = false;
+                process_request(conn);
+            }
 
-            if (conn->state == CONN_STATE_SENDING_HEADERS) {
-                event_loop_modify(loop, fd, EVENT_WRITE);
+            if (conn->state != CONN_STATE_SENDING_HEADERS || event_loop_modify(loop, fd, EVENT_WRITE) < 0) {
+                close_connection(handler, loop, conn);
+                return;
             }
         }
     }
@@ -445,46 +422,30 @@ static void on_connection_event(event_loop_t *loop, socket_t fd,
         conn->write_offset += n;
 
         if (conn->write_offset >= conn->write_len) {
-            if (conn->file_fd >= 0 && conn->file_size > 0) {
+            if (conn->file_fd >= 0 && conn->file_end > 0) {
                 conn->state = CONN_STATE_SENDING_BODY;
-            } else if (conn->keep_alive) {
-                connection_reset(conn);
-                event_loop_modify(loop, fd, EVENT_READ);
             } else {
-                close_connection(handler, loop, conn);
+                finish_response(conn, loop);
+                return;
             }
         }
     }
 
     if ((events & EVENT_WRITE) && conn->state == CONN_STATE_SENDING_BODY) {
-        size_t remaining = conn->file_size - conn->file_offset;
+        size_t remaining = conn->file_end - conn->file_offset;
         size_t to_send = remaining > 65536 ? 65536 : remaining;
         size_t sent = 0;
 
         sendfile_result_t result = platform_sendfile(fd, conn->file_fd,
                                                       &conn->file_offset, to_send, &sent);
 
-        if (result == SENDFILE_ERROR) {
-            char buf[8192];
-            lseek(conn->file_fd, conn->file_offset, SEEK_SET);
-            size_t fallback = to_send < sizeof(buf) ? to_send : sizeof(buf);
-            ssize_t nread = read(conn->file_fd, buf, fallback);
-            if (nread > 0) {
-                ssize_t nwritten = write(fd, buf, nread);
-                if (nwritten > 0) {
-                    conn->file_offset += nwritten;
-                }
-            }
+        if (result == SENDFILE_ERROR || (result == SENDFILE_OK && !sent)) {
+            close_connection(handler, loop, conn);
+            return;
         }
 
-        if ((size_t)conn->file_offset >= conn->file_size) {
-            if (conn->keep_alive) {
-                connection_reset(conn);
-                event_loop_modify(loop, fd, EVENT_READ);
-            } else {
-                close_connection(handler, loop, conn);
-            }
-        }
+        if ((size_t)conn->file_offset >= conn->file_end)
+            finish_response(conn, loop);
     }
 }
 
@@ -497,6 +458,8 @@ connection_handler_t *connection_handler_create(const server_config_t *config,
     connection_handler_t *handler = calloc(1, sizeof(*handler));
     if (!handler) return NULL;
 
+    handler->root_fd = open(config->root_dir[0] ? config->root_dir : "www", O_RDONLY | O_DIRECTORY);
+    if (handler->root_fd < 0) { free(handler); return NULL; }
     handler->config = *config;
 
     if (handler->config.max_request_size == 0) {
@@ -516,6 +479,13 @@ void connection_handler_destroy(connection_handler_t *handler) {
     if (!handler) return;
     /* Note: rate_limiter is shared — do NOT destroy it here.
        The owner (server_t or main) is responsible for its lifecycle. */
+    for (int fd = 0; fd < MAX_CONNECTIONS; fd++) {
+        if (handler->connections[fd]) {
+            close(fd);
+            connection_destroy(handler->connections[fd]);
+        }
+    }
+    close(handler->root_fd);
     free(handler);
 }
 
@@ -545,7 +515,8 @@ void connection_handler_accept(connection_handler_t *handler,
     get_timestamp(ts, sizeof(ts));
     printf("[%s] New connection from %s (fd=%d)\n", ts, conn->client_ip, client_fd);
 
-    event_loop_add(loop, client_fd, EVENT_READ, on_connection_event, handler);
+    if (event_loop_add(loop, client_fd, EVENT_READ, on_connection_event, handler) < 0)
+        close_connection(handler, loop, conn);
 }
 
 void connection_handler_check_timeouts(connection_handler_t *handler,

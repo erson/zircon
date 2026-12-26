@@ -1,4 +1,6 @@
 #include <stdio.h>
+#include <sys/stat.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
@@ -42,6 +44,9 @@ static void print_platform_info(void) {
 static void print_usage(const char *prog) {
     printf("Usage: %s [OPTIONS]\n", prog);
     printf("Options:\n");
+    printf("  init               Create zircon.conf in the current directory\n");
+    printf("  check              Validate options and web root without listening\n");
+    printf("  serve              Start the server (default)\n");
     printf("  --config FILE      Load config from FILE\n");
     printf("  --platform-info    Show platform capabilities\n");
     printf("  --workers N        Run with N worker threads (0=auto, default=single-threaded)\n");
@@ -49,60 +54,77 @@ static void print_usage(const char *prog) {
     printf("  --bind ADDR        Bind to ADDR (default: 127.0.0.1)\n");
     printf("  --root DIR         Serve files from DIR (default: www)\n");
     printf("  --timeout SEC      Connection timeout in seconds (default: 30)\n");
+    printf("  --json-log         Write completed requests as JSON to stderr\n");
     printf("  --keep-alive       Enable HTTP Keep-Alive\n");
     printf("  --help             Show this help\n");
 }
 
-static bool load_config_file(const char *path, int *port, char *bind_addr, size_t bind_size,
-                              char *root_dir, size_t root_size, unsigned int *timeout,
-                              bool *keep_alive) {
-    FILE *f = fopen(path, "r");
-    if (!f) return false;
-    
-    char line[256];
-    while (fgets(line, sizeof(line), f)) {
-        char *p = line;
-        while (*p == ' ' || *p == '\t') p++;
-        if (*p == '#' || *p == '\n' || *p == '\0') continue;
-        
-        char *eq = strchr(p, '=');
-        if (!eq) continue;
-        
-        *eq = '\0';
-        char *key = p;
-        char *val = eq + 1;
-        
-        while (*key && (key[strlen(key)-1] == ' ' || key[strlen(key)-1] == '\t'))
-            key[strlen(key)-1] = '\0';
-        while (*val == ' ' || *val == '\t') val++;
-        char *nl = strchr(val, '\n');
-        if (nl) *nl = '\0';
-        
-        if (strcmp(key, "port") == 0) {
-            *port = atoi(val);
-        } else if (strcmp(key, "bind") == 0) {
-            strncpy(bind_addr, val, bind_size - 1);
-            bind_addr[bind_size - 1] = '\0';
-        } else if (strcmp(key, "root") == 0) {
-            strncpy(root_dir, val, root_size - 1);
-            root_dir[root_size - 1] = '\0';
-        } else if (strcmp(key, "timeout") == 0) {
-            *timeout = (unsigned int)atoi(val);
-        } else if (strcmp(key, "keep_alive") == 0) {
-            *keep_alive = (strcmp(val, "true") == 0 || strcmp(val, "1") == 0);
-        }
-    }
-    
-    fclose(f);
+static bool parse_number(const char *value, int min, int max, int *out) {
+    char *end;
+    errno = 0;
+    long number = strtol(value, &end, 10);
+    if (errno || end == value || *end || number < min || number > max) return false;
+    *out = (int)number;
     return true;
+}
+
+static bool set_option(server_config_t *cfg, const char *key, const char *value) {
+    int n;
+    if (!*value) return false;
+    if (!strcmp(key, "port")) {
+        if (!parse_number(value, 1, 65535, &n)) return false;
+        cfg->port = n;
+    } else if (!strcmp(key, "timeout")) {
+        if (!parse_number(value, 1, 86400, &n)) return false;
+        cfg->connection_timeout = n;
+    } else if (!strcmp(key, "max_request_size")) {
+        if (!parse_number(value, 256, 1048576, &n)) return false;
+        cfg->max_request_size = n;
+    } else if (!strcmp(key, "bind")) {
+        struct in_addr addr;
+        if (strlen(value) >= sizeof(cfg->bind_addr) || inet_pton(AF_INET, value, &addr) != 1) return false;
+        strcpy(cfg->bind_addr, value);
+    } else if (!strcmp(key, "root")) {
+        if (strlen(value) >= sizeof(cfg->root_dir)) return false;
+        strcpy(cfg->root_dir, value);
+    } else if (!strcmp(key, "keep_alive")) {
+        if (!strcmp(value, "true") || !strcmp(value, "1")) cfg->keep_alive = true;
+        else if (!strcmp(value, "false") || !strcmp(value, "0")) cfg->keep_alive = false;
+        else return false;
+    } else return false;
+    return true;
+}
+
+static bool load_config_file(const char *path, server_config_t *cfg) {
+    FILE *f = fopen(path, "r");
+    if (!f) { perror(path); return false; }
+    char line[512];
+    int number = 0;
+    bool ok = true;
+    while (fgets(line, sizeof(line), f)) {
+        number++;
+        if (!strchr(line, '\n') && !feof(f)) { ok = false; break; }
+        char *key = line + strspn(line, " \t");
+        if (*key == '#' || *key == '\n' || *key == '\r' || !*key) continue;
+        char *eq = strchr(key, '=');
+        if (!eq) { ok = false; break; }
+        *eq++ = 0;
+        char *value = eq + strspn(eq, " \t");
+        size_t len = strlen(key);
+        while (len && strchr(" \t", key[len-1])) key[--len] = 0;
+        len = strlen(value);
+        while (len && strchr(" \t\r\n", value[len-1])) value[--len] = 0;
+        if (!set_option(cfg, key, value)) { ok = false; break; }
+    }
+    if (ferror(f)) ok = false;
+    fclose(f);
+    if (!ok) fprintf(stderr, "%s:%d: invalid configuration\n", path, number);
+    return ok;
 }
 
 static void signal_handler(int sig) {
     (void)sig;
     g_shutdown = 1;
-    if (g_pool) {
-        thread_pool_stop(g_pool);
-    }
 }
 
 /* ── Multi-Threaded Worker Data ───────────────────────────────── */
@@ -167,27 +189,12 @@ static void on_worker_accept(worker_t *worker, socket_t client_fd,
     worker_stat_request_processed(worker);
 }
 
-static int run_multi_threaded(int port, const char *bind_addr, const char *root_dir,
-                               unsigned int timeout, bool keep_alive,
-                               unsigned int num_workers) {
+static int run_multi_threaded(server_config_t config, unsigned int num_workers) {
     char ts[32];
     get_timestamp_str(ts, sizeof(ts));
     printf("[%s] Multi-threaded mode: %u workers\n", ts, 
            num_workers == 0 ? platform_cpu_count() : num_workers);
     
-    /* Create server config for per-worker handlers */
-    server_config_t config = {
-        .port = port,
-        .bind_addr = {0},
-        .root_dir = {0},
-        .max_requests = 100,
-        .connection_timeout = timeout,
-        .max_request_size = 8192,
-        .keep_alive = keep_alive
-    };
-    strncpy(config.bind_addr, bind_addr, sizeof(config.bind_addr) - 1);
-    strncpy(config.root_dir, root_dir, sizeof(config.root_dir) - 1);
-
     /* Create shared rate limiter (thread-safe, mutex-protected) */
     unsigned int per_sec = (config.max_requests + 59) / 60;
     if (per_sec == 0) per_sec = 1;
@@ -217,8 +224,8 @@ static int run_multi_threaded(int port, const char *bind_addr, const char *root_
     thread_pool_config_t pool_config = thread_pool_default_config();
     pool_config.num_workers = num_workers;
     pool_config.pin_to_cpu = true;
-    pool_config.worker.port = port;
-    pool_config.worker.bind_addr = bind_addr;
+    pool_config.worker.port = config.port;
+    pool_config.worker.bind_addr = config.bind_addr;
     pool_config.worker.backlog = 1024;
     pool_config.worker.max_connections = 10000;
     pool_config.worker.on_accept = on_worker_accept;
@@ -248,15 +255,15 @@ static int run_multi_threaded(int port, const char *bind_addr, const char *root_
     }
     
     printf("[%s] Server Configuration:\n", ts);
-    printf("  Listening: http://%s:%d\n", bind_addr, port);
-    printf("  Root:      %s\n", root_dir);
-    printf("  Timeout:   %u seconds\n", timeout);
-    printf("  KeepAlive: %s\n", keep_alive ? "enabled" : "disabled");
+    printf("  Listening: http://%s:%d\n", config.bind_addr, config.port);
+    printf("  Root:      %s\n", config.root_dir);
+    printf("  Timeout:   %u seconds\n", config.connection_timeout);
+    printf("  KeepAlive: %s\n", config.keep_alive ? "enabled" : "disabled");
     printf("  Workers:   %u (SO_REUSEPORT, per-worker connection pools)\n",
-           pool_config.num_workers);
+           thread_pool_num_workers(g_pool));
     printf("\n");
     printf("[%s] Server running on http://%s:%d (multi-threaded)\n",
-           ts, bind_addr, port);
+           ts, config.bind_addr, config.port);
     
     /* Main thread: monitor stats */
     while (!g_shutdown) {
@@ -286,7 +293,7 @@ static int run_multi_threaded(int port, const char *bind_addr, const char *root_
     g_pool = NULL;
     
     /* Destroy per-worker connection handlers (workers joined, safe to access) */
-    for (unsigned int i = 0; i < pool_config.num_workers && i < MAX_WORKERS; i++) {
+    for (unsigned int i = 0; i < MAX_WORKERS; i++) {
         if (g_worker_handlers[i]) {
             connection_handler_destroy(g_worker_handlers[i]);
             g_worker_handlers[i] = NULL;
@@ -299,23 +306,10 @@ static int run_multi_threaded(int port, const char *bind_addr, const char *root_
     return 0;
 }
 
-static int run_single_threaded(int port, const char *bind_addr, const char *root_dir,
-                                unsigned int timeout, bool keep_alive) {
+static int run_single_threaded(server_config_t config) {
     char ts[32];
     get_timestamp_str(ts, sizeof(ts));
     
-    server_config_t config = {
-        .port = port,
-        .bind_addr = {0},
-        .root_dir = {0},
-        .max_requests = 100,
-        .connection_timeout = timeout,
-        .max_request_size = 8192,
-        .keep_alive = keep_alive
-    };
-    strncpy(config.bind_addr, bind_addr, sizeof(config.bind_addr) - 1);
-    strncpy(config.root_dir, root_dir, sizeof(config.root_dir) - 1);
-
     printf("[%s] Server Configuration:\n", ts);
     printf("  Listening: http://%s:%d\n", config.bind_addr, config.port);
     printf("  Root:      %s\n", config.root_dir);
@@ -344,72 +338,56 @@ static int run_single_threaded(int port, const char *bind_addr, const char *root
 }
 
 int main(int argc, char *argv[]) {
-    int port = 8000;
-    char bind_addr[64] = "127.0.0.1";
-    char root_dir[256] = "www";
-    int num_workers = -1;
-    unsigned int timeout = 30;
-    bool keep_alive = false;
-    const char *config_file = NULL;
-    
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--platform-info") == 0) {
-            print_platform_info();
-            return 0;
-        } else if (strcmp(argv[i], "--help") == 0) {
-            print_usage(argv[0]);
-            return 0;
-        } else if (strcmp(argv[i], "--config") == 0 && i + 1 < argc) {
-            config_file = argv[++i];
-        } else if (strcmp(argv[i], "--workers") == 0 && i + 1 < argc) {
-            num_workers = atoi(argv[++i]);
-        } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
-            port = atoi(argv[++i]);
-        } else if (strcmp(argv[i], "--bind") == 0 && i + 1 < argc) {
-            strncpy(bind_addr, argv[++i], sizeof(bind_addr) - 1);
-        } else if (strcmp(argv[i], "--root") == 0 && i + 1 < argc) {
-            strncpy(root_dir, argv[++i], sizeof(root_dir) - 1);
-        } else if (strcmp(argv[i], "--timeout") == 0 && i + 1 < argc) {
-            timeout = (unsigned int)atoi(argv[++i]);
-        } else if (strcmp(argv[i], "--keep-alive") == 0) {
-            keep_alive = true;
-        } else {
-            fprintf(stderr, "Unknown option: %s\n", argv[i]);
-            print_usage(argv[0]);
-            return 1;
+    server_config_t cfg = {
+        .port = 8000, .bind_addr = "127.0.0.1", .root_dir = "www",
+        .connection_timeout = 30, .max_requests = 100, .max_request_size = 8192
+    };
+    int workers = -1;
+    if (argc == 2 && !strcmp(argv[1], "init")) {
+        FILE *out = fopen("zircon.conf", "wx");
+        if (!out) { perror("zircon.conf"); return 1; }
+        int rc = fputs("bind = 127.0.0.1\nport = 8000\nroot = www\ntimeout = 30\n"
+                       "max_request_size = 8192\nkeep_alive = false\n", out);
+        if (fclose(out) || rc < 0) { perror("zircon.conf"); return 1; }
+        puts("Created zircon.conf. Use serve --config zircon.conf");
+        return 0;
+    }
+    bool check = argc > 1 && !strcmp(argv[1], "check");
+    int start = check || (argc > 1 && !strcmp(argv[1], "serve")) ? 2 : 1;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = start; i < argc; i++) {
+            const char *arg = argv[i];
+            if (!strcmp(arg, "--help")) { print_usage(argv[0]); return 0; }
+            if (!strcmp(arg, "--platform-info")) { print_platform_info(); return 0; }
+            if (!strcmp(arg, "--json-log")) { cfg.json_log = true; continue; }
+            if (!strcmp(arg, "--keep-alive")) {
+                if (pass) cfg.keep_alive = true;
+                continue;
+            }
+            if (strncmp(arg, "--", 2) || ++i == argc) goto invalid;
+            if (!strcmp(arg, "--config")) {
+                if (!pass && !load_config_file(argv[i], &cfg)) return 1;
+            } else if (pass) {
+                if (!strcmp(arg, "--workers")) {
+                    if (!parse_number(argv[i], 0, MAX_WORKERS, &workers)) goto invalid;
+                } else if (!set_option(&cfg, arg + 2, argv[i])) goto invalid;
+            }
         }
     }
-    
-    if (config_file) {
-        int cfg_port = port;
-        char cfg_bind[64], cfg_root[256];
-        unsigned int cfg_timeout = timeout;
-        bool cfg_keepalive = keep_alive;
-        strncpy(cfg_bind, bind_addr, sizeof(cfg_bind));
-        strncpy(cfg_root, root_dir, sizeof(cfg_root));
-        
-        if (!load_config_file(config_file, &cfg_port, cfg_bind, sizeof(cfg_bind),
-                               cfg_root, sizeof(cfg_root), &cfg_timeout, &cfg_keepalive)) {
-            fprintf(stderr, "Error: Could not load config file: %s\n", config_file);
-            return 1;
-        }
-        
-        if (port == 8000) port = cfg_port;
-        if (strcmp(bind_addr, "127.0.0.1") == 0) strncpy(bind_addr, cfg_bind, sizeof(bind_addr));
-        if (strcmp(root_dir, "www") == 0) strncpy(root_dir, cfg_root, sizeof(root_dir));
-        if (timeout == 30) timeout = cfg_timeout;
-        if (!keep_alive) keep_alive = cfg_keepalive;
+    struct stat st;
+    if (stat(cfg.root_dir, &st) || !S_ISDIR(st.st_mode) || access(cfg.root_dir, R_OK | X_OK)) {
+        fprintf(stderr, "Invalid web root: %s\n", cfg.root_dir);
+        return 1;
     }
-    
-    char ts[32];
-    get_timestamp_str(ts, sizeof(ts));
-    printf("\n=== Zircon Web Server ===\n");
-    printf("[%s] Starting...\n\n", ts);
-    
-    if (num_workers >= 0) {
-        return run_multi_threaded(port, bind_addr, root_dir,
-                                   timeout, keep_alive, (unsigned int)num_workers);
+    if (check) {
+        printf("OK http://%s:%u root=%s timeout=%u max_request_size=%u keep_alive=%d\n",
+               cfg.bind_addr, cfg.port, cfg.root_dir, cfg.connection_timeout,
+               cfg.max_request_size, cfg.keep_alive);
+        return 0;
     }
-    
-    return run_single_threaded(port, bind_addr, root_dir, timeout, keep_alive);
+    signal(SIGPIPE, SIG_IGN);
+    return workers < 0 ? run_single_threaded(cfg) : run_multi_threaded(cfg, workers);
+invalid:
+    fprintf(stderr, "Invalid option or value. See --help\n");
+    return 1;
 }

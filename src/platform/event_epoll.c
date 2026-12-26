@@ -2,6 +2,7 @@
 
 #if defined(ZIRCON_LINUX)
 
+#ifndef ZIRCON_URING
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -181,6 +182,12 @@ event_backend_t event_loop_get_backend(event_loop_t *loop) {
     return EVENT_BACKEND_EPOLL;
 }
 
+event_backend_t event_loop_best_backend(void) {
+    return EVENT_BACKEND_EPOLL;
+}
+
+#endif
+
 const char *event_loop_backend_name(event_backend_t backend) {
     switch (backend) {
         case EVENT_BACKEND_IO_URING: return "io_uring";
@@ -190,10 +197,6 @@ const char *event_loop_backend_name(event_backend_t backend) {
         case EVENT_BACKEND_POLL:     return "poll";
         default:                     return "unknown";
     }
-}
-
-event_backend_t event_loop_best_backend(void) {
-    return EVENT_BACKEND_EPOLL;
 }
 
 #endif /* ZIRCON_LINUX */

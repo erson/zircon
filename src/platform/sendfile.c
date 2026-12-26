@@ -105,7 +105,7 @@ sendfile_result_t platform_sendfile(socket_t out_fd, int in_fd,
         return SENDFILE_OK;
     }
     
-    if (errno == EAGAIN) {
+    if (errno == EAGAIN || errno == EINTR) {
         if (offset) *offset += len;
         return SENDFILE_AGAIN;
     }
@@ -138,7 +138,7 @@ sendfile_result_t platform_sendfile(socket_t out_fd, int in_fd,
         return SENDFILE_OK;
     }
     
-    if (errno == EAGAIN) {
+    if (errno == EAGAIN || errno == EINTR) {
         if (offset) *offset += sbytes;
         return SENDFILE_AGAIN;
     }

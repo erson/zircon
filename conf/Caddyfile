@@ -1,0 +1,26 @@
+{
+	admin 127.0.0.1:2019
+	skip_install_trust
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$ZIRCON_SITE:localhost:8443} {
+	bind {$ZIRCON_BIND:127.0.0.1}
+	tls {
+		protocols tls1.3
+	}
+	log {
+		output stdout
+		format json
+	}
+	reverse_proxy {$ZIRCON_UPSTREAMS:127.0.0.1:8000} {
+		lb_policy round_robin
+		fail_duration 10s
+		transport http {
+			compression off
+		}
+	}
+}

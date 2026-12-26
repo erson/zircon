@@ -72,6 +72,11 @@ const char *http_get_mime_type(const char *path) {
     if (strcasecmp(ext, "zip") == 0)
         return "application/zip";
 
+    if (!strcasecmp(ext, "woff")) return "font/woff";
+    if (!strcasecmp(ext, "woff2")) return "font/woff2";
+    if (!strcasecmp(ext, "ttf")) return "font/ttf";
+    if (!strcasecmp(ext, "eot")) return "application/vnd.ms-fontobject";
+    if (!strcasecmp(ext, "webp")) return "image/webp";
     // If no extension match, try heuristic detection based on magic numbers
     fprintf(stderr, "INFO: File extension not recognized for '%s'. Attempting heuristic MIME detection.\n", path);
     FILE *fp = fopen(path, "rb");
@@ -136,23 +141,116 @@ char *http_generate_etag(time_t mtime, size_t size) {
 bool http_check_etag_match(const char *request, const char *etag) {
     if (!request || !etag) return false;
     
-    const char *if_none_match = strstr(request, "If-None-Match:");
-    if (!if_none_match) return false;
-    
-    return strstr(if_none_match, etag) != NULL;
+    char value[1024];
+    if (!http_header(request, "If-None-Match", value, sizeof(value))) return false;
+    if (!strcmp(value, "*")) return true;
+    if (!strncmp(etag, "W/", 2)) etag += 2;
+    char *cursor = value;
+    while (cursor) {
+        char *tag = strsep(&cursor, ",");
+        tag += strspn(tag, " \t");
+        if (!strncmp(tag, "W/", 2)) tag += 2;
+        size_t len = strcspn(tag, " \t");
+        if (strlen(etag) == len && !memcmp(tag, etag, len) &&
+            !tag[len + strspn(tag + len, " \t")]) return true;
+    }
+    return false;
 }
 
-bool http_parse_request(const char *buffer, __attribute__((unused)) size_t length, http_request_t *req) {
-    char method[16];
-
-    if (!buffer || !req) return false;
-
-    /* Parse request line */
-    if (sscanf(buffer, "%15s %255s %15s", method, req->path, req->version) != 3) {
-        return false;
+bool http_header(const char *request, const char *name, char *out, size_t size) {
+    const char *line = strstr(request, "\r\n");
+    size_t n = strlen(name);
+    while (line) {
+        line += 2;
+        const char *end = strstr(line, "\r\n");
+        if (!end || line == end) break;
+        if ((size_t)(end - line) > n && line[n] == ':' && !strncasecmp(line, name, n)) {
+            line += n + 1;
+            line += strspn(line, " \t");
+            while (end > line && (end[-1] == ' ' || end[-1] == '\t')) end--;
+            size_t len = end - line;
+            if (len >= size) return false;
+            memcpy(out, line, len);
+            out[len] = 0;
+            return true;
+        }
+        line = end;
     }
+    return false;
+}
 
-    /* Parse method */
+// Return an exclusive end offset. Ignore malformed and multipart ranges.
+int http_range(const char *value, size_t length, size_t *start, size_t *end) {
+    if (strncasecmp(value, "bytes=", 6)) return 200;
+    const char *first = value + 6;
+    const char *dash = first + strspn(first, "0123456789");
+    if (*dash != '-' || (dash == first && !dash[1])) return 200;
+    const char *last = dash + 1;
+    if (last[strspn(last, "0123456789")]) return 200;
+    unsigned long long b = strtoull(last, NULL, 10);
+    if (dash == first) {
+        if (!b || !length) return 416;
+        *start = b >= length ? 0 : length - b;
+        *end = length;
+    } else {
+        unsigned long long a = strtoull(first, NULL, 10);
+        if (*last && a > b) return 200;
+        if (a >= length) return 416;
+        *start = a;
+        *end = !*last || b >= length ? length : b + 1;
+    }
+    return 206;
+}
+
+int http_quality(const char *value, const char *coding) {
+    int wildcard = -1;
+    while (*value) {
+        value += strspn(value, " \t");
+        size_t len = strcspn(value, ",; \t");
+        const char *p = value + len;
+        p += strspn(p, " \t");
+        int q = 1000;
+        if (*p == ';') {
+            p++;
+            p += strspn(p, " \t");
+            if (strncasecmp(p, "q=", 2)) return 0;
+            p += 2;
+            if (*p != '0' && *p != '1') return 0;
+            q = (*p++ - '0') * 1000;
+            if (*p == '.') {
+                p++;
+                for (int scale = 100; scale && *p >= '0' && *p <= '9'; scale /= 10)
+                    q += (*p++ - '0') * scale;
+            }
+            p += strspn(p, " \t");
+        }
+        if (q > 1000 || (*p && *p != ',')) return 0;
+        if (len == strlen(coding) && !strncasecmp(value, coding, len)) return q;
+        if (len == 1 && *value == '*') wildcard = q;
+        value = *p ? p + 1 : p;
+    }
+    if (!strcmp(coding, "identity")) return wildcard == 0 ? 0 : 1;
+    return wildcard < 0 ? 0 : wildcard;
+}
+
+bool http_parse_request(const char *buffer, size_t length, http_request_t *req) {
+    if (!buffer || !req || !length) return false;
+    const char *end = memchr(buffer, '\r', length);
+    if (!end || end - buffer >= 288 || memchr(buffer, 0, end - buffer)) return false;
+    const char *space = memchr(buffer, ' ', end - buffer);
+    if (!space || space - buffer >= 16 || end - space < 11 || end[-9] != ' ') return false;
+    size_t path_len = (size_t)(end - space - 10);
+    if (!path_len || path_len >= sizeof(req->path)) return false;
+    for (size_t i = 0; i < path_len; i++)
+        if ((unsigned char)space[i + 1] <= ' ') return false;
+    char method[16];
+    memcpy(method, buffer, space - buffer);
+    method[space - buffer] = 0;
+    memcpy(req->path, space + 1, path_len);
+    req->path[path_len] = 0;
+    memcpy(req->version, end - 8, 8);
+    req->version[8] = 0;
+    if (strcmp(req->version, "HTTP/1.1") && strcmp(req->version, "HTTP/1.0")) return false;
     if (strcmp(method, "GET") == 0) {
         req->method = HTTP_GET;
     } else if (strcmp(method, "HEAD") == 0) {

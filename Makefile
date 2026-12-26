@@ -16,6 +16,7 @@ ifeq ($(UNAME_S),Darwin)
 endif
 ifeq ($(UNAME_S),Linux)
     PLATFORM = linux
+    CFLAGS += -D_GNU_SOURCE
 endif
 ifeq ($(UNAME_S),FreeBSD)
     PLATFORM = freebsd
@@ -31,18 +32,14 @@ SRCS = $(wildcard $(SRC_DIR)/*.c)
 PLATFORM_SRCS = $(wildcard $(PLATFORM_DIR)/*.c)
 OBJS = $(SRCS:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 PLATFORM_OBJS = $(PLATFORM_SRCS:$(PLATFORM_DIR)/%.c=$(OBJ_DIR)/platform_%.o)
-TEST_SRCS = $(wildcard $(TEST_DIR)/*.c)
-TEST_OBJS = $(TEST_SRCS:$(TEST_DIR)/%.c=$(OBJ_DIR)/%.o)
 
 TARGET = $(BIN_DIR)/zircon
-TEST_TARGET = $(BIN_DIR)/test_suite
+
 
 all: setup $(TARGET)
 
 # Original test target for backward compatibility
-test-original: setup $(TEST_TARGET)
-	@echo "Running original test suite..."
-	@./$(TEST_TARGET)
+test-original: test-unit
 
 setup:
 	@mkdir -p $(OBJ_DIR) $(BIN_DIR) www
@@ -52,22 +49,20 @@ $(TARGET): $(OBJS) $(PLATFORM_OBJS)
 	@$(CC) $(OBJS) $(PLATFORM_OBJS) -o $@ $(LDFLAGS)
 	@echo "Build complete: $@ ($(PLATFORM))"
 
-$(TEST_TARGET): $(TEST_OBJS) $(filter-out $(OBJ_DIR)/main.o, $(OBJS)) $(PLATFORM_OBJS)
-	@echo "Linking $(TEST_TARGET)..."
-	@$(CC) $^ -o $@ $(LDFLAGS)
-	@echo "Test build complete: $@"
+$(OBJS) $(PLATFORM_OBJS): | setup
+-include $(OBJS:.o=.d) $(PLATFORM_OBJS:.o=.d)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
 	@echo "Compiling $<..."
-	@$(CC) $(CFLAGS) -c $< -o $@
+	@$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(OBJ_DIR)/platform_%.o: $(PLATFORM_DIR)/%.c
 	@echo "Compiling platform/$*.c..."
-	@$(CC) $(CFLAGS) -c $< -o $@
+	@$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(OBJ_DIR)/%.o: $(TEST_DIR)/%.c
 	@echo "Compiling $<..."
-	@$(CC) $(CFLAGS) -c $< -o $@
+	@$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 clean:
 	@echo "Cleaning build files..."
@@ -99,8 +94,8 @@ help:
 	@echo "Available targets:"
 	@echo "  all            - Build the server (default)"
 	@echo "  platform-info  - Show platform detection info"
-	@echo "  test           - Run comprehensive test suite"
-	@echo "  test-original  - Build and run original tests"
+	@echo "  test           - Run unit and live HTTP tests"
+	@echo "  test-original  - Alias for test-unit"
 	@echo "  test-unit      - Run unit tests only"
 	@echo "  test-security  - Run security tests only"
 	@echo "  test-performance - Run performance tests only"
@@ -123,9 +118,13 @@ help:
 .PHONY: test test-unit test-security test-performance test-integration test-memory test-stress test-clean test-build test-help
 
 # Run all tests (comprehensive test suite)
-test:
-	@echo "Running comprehensive test suite..."
-	@./test/run_all_tests.sh
+test: test-unit
+	python3 test/http_live.py
+	ZIRCON_TEST_WORKERS=1 python3 test/http_live.py
+
+.PHONY: test-all
+test-all:
+	./test/run_all_tests.sh
 
 # Run unit tests only
 test-unit:
@@ -143,9 +142,8 @@ test-performance:
 	@./test/run_all_tests.sh performance
 
 # Run integration tests only
-test-integration:
-	@echo "Running integration tests..."
-	@./test/run_all_tests.sh integration
+test-integration: all
+	python3 test/http_live.py
 
 # Run memory tests with valgrind
 test-memory:
@@ -193,3 +191,22 @@ test-help:
 
 .PHONY: all clean setup test-original install uninstall distclean help
 
+
+.PHONY: strict sanitize fuzz
+strict:
+	$(MAKE) clean
+	$(MAKE) CFLAGS="$(CFLAGS) -Werror" all
+
+sanitize: setup
+	$(CC) $(CFLAGS) -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all $(SRCS) $(PLATFORM_SRCS) $(LDFLAGS) -o bin/zircon-san
+	ZIRCON_BIN=bin/zircon-san python3 test/http_live.py
+
+FUZZ_CC ?= clang
+fuzz: setup
+	$(FUZZ_CC) -Iinclude -g -O1 -fsanitize=fuzzer,address,undefined fuzz/http.c src/http.c -o bin/fuzz-http
+	./bin/fuzz-http -runs=10000 -max_len=8192
+
+.PHONY: uring
+uring: setup
+	$(CC) $(CFLAGS) -DZIRCON_URING $(SRCS) $(PLATFORM_SRCS) $(LDFLAGS) -luring -o bin/zircon-uring
+	ZIRCON_BIN=bin/zircon-uring python3 test/http_live.py

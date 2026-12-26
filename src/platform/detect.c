@@ -213,7 +213,9 @@ bool platform_has_af_xdp(void) {
 const char *platform_get_event_backend_name(void) {
     if (!g_caps_initialized) platform_detect_init();
     
-    if (g_platform_caps.has_io_uring) return "io_uring";
+#ifdef ZIRCON_URING
+    return "io_uring";
+#endif
     if (g_platform_caps.has_epoll) return "epoll";
     if (g_platform_caps.has_kqueue) return "kqueue";
     if (g_platform_caps.has_iocp) return "IOCP";

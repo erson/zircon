@@ -198,7 +198,8 @@ bool server_run(server_t *server) {
     signal(SIGTERM, signal_handler);
     signal(SIGPIPE, SIG_IGN);
 
-    event_loop_add(server->event_loop, server->sock_fd, EVENT_READ, on_accept, server);
+    if (event_loop_add(server->event_loop, server->sock_fd, EVENT_READ, on_accept, server) < 0)
+        return false;
 
     printf("[%s] Server running on http://%s:%d (event-driven, %s)\n",
            ts, server->config.bind_addr, server->config.port,

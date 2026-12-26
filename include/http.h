@@ -26,4 +26,8 @@ char *http_generate_etag(time_t mtime, size_t size);
 
 bool http_check_etag_match(const char *request, const char *etag);
 
+bool http_header(const char *request, const char *name, char *out, size_t size);
+int http_range(const char *value, size_t length, size_t *start, size_t *end);
+int http_quality(const char *value, const char *coding);
+
 #endif /* HTTP_H */

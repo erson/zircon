@@ -1,0 +1,45 @@
+name: Build and test
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: make strict && make test && make sanitize
+      - if: runner.os == 'Linux'
+        run: |
+          make fuzz
+          docker build -t zircon:test .
+          docker run --rm --entrypoint /zircon zircon:test check --root /www
+          ./tools/deb.sh 0.0.0+ci.${{ github.run_number }}
+      - run: |
+          tar czf zircon-$(uname -s)-$(uname -m).tar.gz bin/zircon www conf LICENSE README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zircon-${{ matrix.os }}
+          path: |
+            zircon-*.tar.gz
+            bin/zircon.deb
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes ./*.tar.gz bin/zircon.deb

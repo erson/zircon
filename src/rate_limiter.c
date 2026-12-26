@@ -9,7 +9,6 @@
 /* Client tracking structure */
 typedef struct {
     char ip[16];
-    time_t *requests;
     size_t count;
     time_t window_start;
     bool blocked;
@@ -74,8 +73,6 @@ static client_track_t *get_client(rate_limiter_t *limiter, const char *ip) {
         client = &limiter->clients[limiter->client_count++];
         memset(client, 0, sizeof(*client));
         strncpy(client->ip, ip, sizeof(client->ip) - 1);
-        client->requests = calloc(limiter->config.burst_size, sizeof(time_t));
-        if (!client->requests) return NULL; // Check if calloc failed
         client->window_start = time(NULL);
 
         /* Keep clients sorted for efficient lookup */
@@ -136,7 +133,7 @@ bool rate_limiter_check(rate_limiter_t *limiter, const char *ip) {
         client->blocked = true;
         log_write(LOG_WARN, "Rate limit exceeded for IP: %s", ip);
     } else {
-        client->requests[client->count++] = now;
+        client->count++;
     }
 
     pthread_mutex_unlock(&limiter->lock);
@@ -148,11 +145,6 @@ void rate_limiter_destroy(rate_limiter_t *limiter) {
     if (!limiter) return;
 
     pthread_mutex_lock(&limiter->lock);
-
-    /* Free client request arrays */
-    for (size_t i = 0; i < limiter->client_count; i++) {
-        free(limiter->clients[i].requests);
-    }
 
     free(limiter->clients);
 

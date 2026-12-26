@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zircon · Server guide</title>
+<link rel="stylesheet" href="guide.css">
+<link rel="icon" href="zircon.svg">
+<header><img src="zircon.svg" width="44" height="44" alt="">Zircon
+<a href="https://github.com/erson/zircon">GitHub ↗</a></header>
+<main>
+<p class="tag">C &nbsp; / &nbsp; HTTP 1.1 &nbsp; / &nbsp; Experimental</p>
+<h1>Serve your first file</h1>
+<p>Start in the repository root on Linux or macOS with a C compiler and Make. The server listens on loopback by default.</p>
+<pre><code>make
+bin/zircon check --config conf/server.conf
+bin/zircon serve --root www --keep-alive</code></pre>
+<h2>Request part of a file</h2>
+<p>Open another terminal. Expect a 206 response and the first eight bytes of the home page.</p>
+<pre><code>curl -i -r 0-7 http://127.0.0.1:8000/</code></pre>
+<h2>Prepare compressed copies</h2>
+<p>Keep the original. Regenerate the copies whenever it changes. The server selects an available format using Accept-Encoding.</p>
+<pre><code>gzip -c www/index.html &gt; www/index.html.gz
+brotli -c www/index.html &gt; www/index.html.br</code></pre>
+<h2>Choose a backend</h2>
+<p>macOS uses kqueue. Linux uses epoll. With liburing development headers installed on Linux, run <code>make uring</code> to build and test <code>bin/zircon-uring</code>.</p>
+<h2>Check a change</h2>
+<pre><code>make strict
+make test
+make sanitize</code></pre>
+<p>Use Ctrl+C to stop the server. See the <a href="https://github.com/erson/zircon/blob/main/README.md">project guide</a> for TLS, packaging and operational limits.</p>
+</main>
+</html>

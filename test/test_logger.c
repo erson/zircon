@@ -45,7 +45,7 @@ static char *read_file_content(const char *filename) {
 
 /* Test logger initialization */
 TEST(logger_init_file) {
-    const char *test_log = "/tmp/test_zircon.log";
+    const char *test_log = "test_zircon.log";
     
     // Remove test log if it exists
     unlink(test_log);
@@ -80,7 +80,7 @@ TEST(logger_init_null) {
 
 /* Test different log levels */
 TEST(logger_levels) {
-    const char *test_log = "/tmp/test_zircon_levels.log";
+    const char *test_log = "test_zircon_levels.log";
     
     unlink(test_log);
     
@@ -109,7 +109,7 @@ TEST(logger_levels) {
 
 /* Test log level filtering */
 TEST(logger_level_filtering) {
-    const char *test_log = "/tmp/test_zircon_filter.log";
+    const char *test_log = "test_zircon_filter.log";
     
     unlink(test_log);
     
@@ -152,7 +152,7 @@ TEST(logger_console_output) {
 
 /* Test both file and console output */
 TEST(logger_both_outputs) {
-    const char *test_log = "/tmp/test_zircon_both.log";
+    const char *test_log = "test_zircon_both.log";
     
     unlink(test_log);
     
@@ -175,7 +175,7 @@ TEST(logger_both_outputs) {
 
 /* Test formatted logging */
 TEST(logger_formatted_messages) {
-    const char *test_log = "/tmp/test_zircon_format.log";
+    const char *test_log = "test_zircon_format.log";
     
     unlink(test_log);
     
@@ -201,7 +201,7 @@ TEST(logger_formatted_messages) {
 
 /* Test logging with NULL message */
 TEST(logger_null_message) {
-    const char *test_log = "/tmp/test_zircon_null.log";
+    const char *test_log = "test_zircon_null.log";
     
     unlink(test_log);
     
@@ -218,7 +218,7 @@ TEST(logger_null_message) {
 
 /* Test logging with empty message */
 TEST(logger_empty_message) {
-    const char *test_log = "/tmp/test_zircon_empty.log";
+    const char *test_log = "test_zircon_empty.log";
     
     unlink(test_log);
     
@@ -238,7 +238,7 @@ TEST(logger_empty_message) {
 
 /* Test very long log messages */
 TEST(logger_long_messages) {
-    const char *test_log = "/tmp/test_zircon_long.log";
+    const char *test_log = "test_zircon_long.log";
     
     unlink(test_log);
     
@@ -265,8 +265,8 @@ TEST(logger_long_messages) {
 
 /* Test multiple log files */
 TEST(logger_multiple_files) {
-    const char *test_log1 = "/tmp/test_zircon_1.log";
-    const char *test_log2 = "/tmp/test_zircon_2.log";
+    const char *test_log1 = "test_zircon_1.log";
+    const char *test_log2 = "test_zircon_2.log";
     
     unlink(test_log1);
     unlink(test_log2);
@@ -300,7 +300,7 @@ TEST(logger_multiple_files) {
 
 /* Test log rotation behavior */
 TEST(logger_file_permissions) {
-    const char *test_log = "/tmp/test_zircon_perms.log";
+    const char *test_log = "test_zircon_perms.log";
     
     unlink(test_log);
     
@@ -323,7 +323,7 @@ TEST(logger_file_permissions) {
 
 /* Test concurrent logging simulation */
 TEST(logger_concurrent_simulation) {
-    const char *test_log = "/tmp/test_zircon_concurrent.log";
+    const char *test_log = "test_zircon_concurrent.log";
     
     unlink(test_log);
     
@@ -357,12 +357,16 @@ TEST(logger_concurrent_simulation) {
 
 /* Test runner */
 int main(void) {
+    char directory[] = "/tmp/zircon-logger-XXXXXX";
+    if (!mkdtemp(directory) || chdir(directory)) return 1;
     printf("Running Logger tests...\n\n");
     
     int failed = 0;
     
     #define RUN_TEST(name) do { \
         printf("Running %s... ", #name); \
+        log_set_level(LOG_DEBUG); \
+        log_set_output(LOG_TO_BOTH); \
         if (test_##name()) { \
             printf("PASS\n"); \
         } else { \
@@ -389,6 +393,7 @@ int main(void) {
     printf("Failed: %d\n", failed);
     printf("Status: %s\n", failed == 0 ? "PASS" : "FAIL");
     
+    if (chdir("/") || rmdir(directory)) return 1;
     return failed;
 }
 

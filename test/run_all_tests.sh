@@ -106,6 +106,7 @@ build_tests() {
     local test_sources=(
         "test_http"
         "test_rate_limiter"
+        "test_logger"
         "test_performance"
     )
     for test_src in "${test_sources[@]}"; do
@@ -134,6 +135,7 @@ build_tests() {
         else
             print_status "FAIL" "Failed to build $test_src"
             echo "  Build log: $LOG_DIR/build_${test_src}.log"
+            return 1
         fi
     done
 }
@@ -142,9 +144,11 @@ build_tests() {
 run_unit_tests() {
     print_header "Unit Tests"
     
+    run_test test_config "python3 test/test_config.py"
     local unit_tests=(
         "test_http"
         "test_rate_limiter"
+        "test_logger"
     )
     for test in "${unit_tests[@]}"; do
         local binary="$BUILD_DIR/$test"
@@ -185,6 +189,7 @@ run_performance_tests() {
 run_integration_tests() {
     print_header "Integration Tests"
     
+    run_test http_live "python3 test/http_live.py"
     # Legacy test_suite.c references removed security modules and is intentionally
     # skipped until it is rewritten against the current API.
     print_status "SKIP" "legacy integration test_suite.c is stale"
@@ -224,6 +229,7 @@ run_memory_tests() {
     local memory_tests=(
         "test_http"
         "test_rate_limiter"
+        "test_logger"
     )
     for test in "${memory_tests[@]}"; do
         local binary="$BUILD_DIR/$test"

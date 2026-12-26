@@ -118,8 +118,7 @@ TEST(http_parse_request_long_path) {
     http_request_t req;
     bool result = http_parse_request(request, strlen(request), &req);
     
-    /* sscanf with %255s safely truncates, so this now succeeds */
-    ASSERT_TRUE(result);
+    ASSERT_FALSE(result);
     
     return true;
 }
@@ -155,10 +154,7 @@ TEST(http_parse_request_malformed_version) {
     
     bool result = http_parse_request(request, strlen(request), &req);
     
-    // Should still parse but with the malformed version
-    ASSERT_TRUE(result);
-    ASSERT_EQ(req.method, HTTP_GET);
-    ASSERT_STR_EQ(req.path, "/index.html");
+    ASSERT_FALSE(result);
     
     return true;
 }
