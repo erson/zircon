@@ -57,6 +57,7 @@ static void print_platform_info(void) {
 static void print_usage(const char *prog) {
     printf("Usage: %s [serve|check|init] [DIR] [OPTIONS]\n", prog);
     printf("  snapshot create|list|info|diff|prune [--root DIR]\n  rollback VERSION [--root DIR] [--dry-run]\n");
+    printf("  mcp DIR            Start optional MCP tools over stdio\n");
     printf("  agent DIR          Loopback preview with JSON Lines and automatic port\n");
     printf("  agent --check DIR  Validate agent options without listening\n");
     printf("  agent --describe   Show the automation contract as JSON\n");
@@ -447,7 +448,7 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         if (argc > 3 || (argc == 3 && !parse_number(argv[2], 2, INT_MAX, &pid))) goto invalid;
         return control_reload(pid);
     }
-    if (argc > 1 && (!strcmp(argv[1], "bench") || !strcmp(argv[1], "snapshot") || !strcmp(argv[1], "rollback") ||
+    if (argc > 1 && (!strcmp(argv[1], "mcp") || !strcmp(argv[1], "bench") || !strcmp(argv[1], "snapshot") || !strcmp(argv[1], "rollback") ||
                      !strcmp(argv[1], "doctor") || !strcmp(argv[1], "pack"))) {
         char exe[PATH_MAX], script[PATH_MAX];
 #ifdef __APPLE__
@@ -465,12 +466,13 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         strcat(script, "/zircon-tools/site.py");
         char **args = calloc(argc + 3, sizeof(*args));
         if (!args) return 1;
-        args[0] = "python3";
+        char *python = !strcmp(argv[1], "mcp") ? getenv("ZIRCON_MCP_PYTHON") : NULL;
+        args[0] = python && *python ? python : "python3";
         args[1] = "-IB";
         args[2] = script;
         for (int i = 1; i < argc; i++) args[i + 2] = argv[i];
         execvp(args[0], args);
-        perror("python3");
+        perror(args[0]);
         free(args);
         return 1;
     }

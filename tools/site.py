@@ -275,7 +275,16 @@ def main():
     import benchmark
     benchmark.register(commands)
     history.register(commands)
+    mcp = commands.add_parser('mcp', help='Serve tools over stdio for one site')
+    mcp.add_argument('root', type=Path, help='Trusted public site directory')
+    mcp.add_argument('--allow-rollback', action='store_true', help='Permit explicit rollback commits')
     args = parser.parse_args()
+    if args.cmd == 'mcp':
+        try:
+            import mcp_server
+        except ModuleNotFoundError as error:
+            raise ValueError("Install the optional SDK in a virtualenv: python3 -m pip install 'mcp>=1.26,<2'") from error
+        return mcp_server.run(args.root, args.allow_rollback)
     if args.cmd == 'bench':
         return benchmark.run(args)
     if args.cmd in ('snapshot', 'rollback'):

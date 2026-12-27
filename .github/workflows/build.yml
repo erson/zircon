@@ -23,7 +23,8 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/browser"
           source "$RUNNER_TEMP/browser/bin/activate"
-          pip install playwright
+          pip install playwright 'mcp>=1.26,<2'
+          make test-mcp
           python -m playwright install chromium --with-deps
           python test/browser.py
       - if: runner.os == 'Linux'

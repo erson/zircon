@@ -6,6 +6,7 @@ All notable changes to the Zircon project will be documented in this file.
 
 ### Added
 - Loopback-only agent previews with JSON Lines, validation and parent pipe shutdown.
+- Optional stdio MCP tools for previews, request inspection, site checks, snapshots, guarded restores and benchmarks.
 - Acknowledged local reload by launch directory or explicit PID.
 - Bounded mock requests for POST, PUT, PATCH and DELETE.
 - CSS, srcset, binary signature and gzip checks in Doctor, and packed root rules.

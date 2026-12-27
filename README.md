@@ -39,6 +39,10 @@ Agent mode starts a loopback preview and reports the actual URL and PID
 as JSON Lines. Close the pipe feeding the child’s stdin to stop the child. See the
 [automation contract and example](docs/agents.md) and [repository instructions](AGENTS.md).
 
+For MCP clients, [set up the optional stdio server](docs/mcp.md) with
+`bin/zircon mcp docs/site`. It provides serve, inspect, stop, doctor,
+snapshot, rollback and bench. Restores default to verification only.
+
 ## Feature status
 
 ### Implemented today

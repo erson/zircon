@@ -68,6 +68,7 @@ typedef struct {
     size_t body_bytes;
     const char *mime, *coding, *cache;
     char path[256];
+    http_method_t method;
     struct timespec started;
     uint64_t resume_ms;
     connection_handler_t *handler;
@@ -142,6 +143,7 @@ static void connection_reset(connection_t *conn) {
     conn->delay = 0;
     conn->root_fd = conn->handler->config.site_count ? -1 : conn->handler->root_fd;
     conn->path[0] = 0;
+    conn->method = HTTP_UNSUPPORTED;
     conn->body_bytes = 0;
     conn->coding = conn->mime = conn->cache = NULL;
     conn->read_len = conn->needed = 0;
@@ -394,7 +396,10 @@ static void process_request(connection_t *conn, size_t header_size) {
     bool spa = site ? site->spa : cfg->spa;
     bool clean_urls = site ? site->clean_urls : cfg->clean_urls;
     bool immutable = site ? site->immutable : cfg->immutable;
-    if (cfg->inspect) strcpy(conn->path, req.path);
+    if (cfg->inspect || (cfg->agent && cfg->json_log)) {
+        strcpy(conn->path, req.path);
+        conn->method = req.method;
+    }
     if (*path != '/' || strstr(path, "..") || strstr(path, "//") ||
         strchr(path, '\\') || strstr(path, "/.")) {
         send_error_response(conn, 403, "Forbidden");
@@ -613,6 +618,31 @@ static void close_connection(connection_handler_t *handler,
     handler->connections[fd] = NULL;
 }
 
+static const char *request_method(const connection_t *conn) {
+    static const char *const methods[] = {
+        [HTTP_GET] = "GET", [HTTP_HEAD] = "HEAD", [HTTP_POST] = "POST",
+        [HTTP_PUT] = "PUT", [HTTP_PATCH] = "PATCH", [HTTP_DELETE] = "DELETE",
+        [HTTP_OPTIONS] = "OPTIONS", [HTTP_UNSUPPORTED] = "?"
+    };
+    return *conn->path ? methods[conn->method] : "?";
+}
+
+static void agent_log(const connection_t *conn, double ms) {
+    // The parser limits request targets to printable ASCII. The query
+    // has already been removed. Never emit arbitrary header values.
+    char escaped[2 * sizeof(conn->path)], *out = escaped;
+    for (const char *p = conn->path; *p; p++) {
+        if (*p == '"' || *p == '\\') *out++ = '\\';
+        *out++ = *p;
+    }
+    *out = 0;
+    fprintf(stderr, "{\"method\":\"%s\",\"path\":\"%s\",\"status\":%d,\"bytes\":%zu,"
+                    "\"mime\":\"%s\",\"encoding\":\"%s\",\"reused\":%s,\"duration_ms\":%.3f}\n",
+            request_method(conn), escaped, conn->status, conn->body_bytes,
+            conn->mime ? conn->mime : "", conn->coding ? conn->coding : "identity",
+            conn->served ? "true" : "false", ms);
+}
+
 static void observe(connection_t *conn) {
     bool log = conn->handler->config.json_log || (conn->site && conn->site->json_log);
     if (log || conn->handler->config.inspect || conn->handler->config.metrics) {
@@ -622,13 +652,7 @@ static void observe(connection_t *conn) {
                     (now.tv_nsec - conn->started.tv_nsec) / 1000000.0;
         if (conn->handler->config.inspect) {
             char line[1280], range[128] = "";
-            const char *method = conn->head ? "HEAD" :
-                !strncmp(conn->read_buf, "GET ", 4) ? "GET" :
-                !strncmp(conn->read_buf, "POST ", 5) ? "POST" :
-                !strncmp(conn->read_buf, "PUT ", 4) ? "PUT" :
-                !strncmp(conn->read_buf, "PATCH ", 6) ? "PATCH" :
-                !strncmp(conn->read_buf, "DELETE ", 7) ? "DELETE" :
-                !strncmp(conn->read_buf, "OPTIONS ", 8) ? "OPTIONS" : "?";
+            const char *method = request_method(conn);
             char raw[128];
             if (http_header(conn->read_buf, "Range", raw, sizeof(raw)) &&
                 strspn(raw, "bytes=0123456789,- ") == strlen(raw))
@@ -643,7 +667,8 @@ static void observe(connection_t *conn) {
         }
         if (conn->handler->config.metrics)
             metrics_record(conn->status, conn->body_bytes, ms, conn->coding);
-        if (log)
+        if (log && conn->handler->config.agent) agent_log(conn, ms);
+        else if (log)
             fprintf(stderr, "{\"site\":\"%s\",\"time\":%lld,\"status\":%d,\"duration_ms\":%.3f}\n",
                 conn->site ? conn->site->host : "", (long long)time(NULL), conn->status, ms);
     }

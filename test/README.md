@@ -28,6 +28,7 @@ remove test binaries and logs. See [fuzzing](../fuzz/README.md) and
 - `python3 test/reload.py` covers acknowledged reload, rejected changes,
   selection among multiple instances and refusal of stale process IDs.
 - `python3 test/history.py` covers atomic exchange and corruption handling.
+- `make test-mcp` exercises all seven tools with the [optional SDK](../docs/mcp.md).
 - `python3 test/dashboard.py` captures narrow and wide pseudo-terminal frames.
 - `python3 test/browser.py` requires Playwright with Chromium installed.
 - `make tls && python3 test/tls.py` needs Python h2 and the openssl command.

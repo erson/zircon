@@ -42,7 +42,7 @@ all: setup $(TARGET) bin/zircon-tools/libzircon.a stage-tools
 .PHONY: stage-tools
 stage-tools: | setup
 	@mkdir -p bin/zircon-tools
-	@set -e; for src in tools/site.py tools/history.py tools/benchmark.py tools/packed.c; do \
+	@set -e; for src in tools/site.py tools/history.py tools/benchmark.py tools/mcp_server.py tools/packed.c; do \
 	    dst=bin/zircon-tools/$${src##*/}; cmp -s "$$src" "$$dst" || cp "$$src" "$$dst"; \
 	done
 
@@ -119,6 +119,7 @@ help:
 	@echo "  test-security  - Run live HTTP checks including security headers"
 	@echo "  test-performance - Run performance tests only"
 	@echo "  test-integration - Run integration tests only"
+	@echo "  test-mcp       - Test stdio tools with the optional Python MCP SDK"
 	@echo "  test-memory    - Run memory tests with valgrind"
 	@echo "  test-stress    - Run stress tests"
 	@echo "  test-build     - Build test binaries only"
@@ -139,6 +140,10 @@ help:
 # Run all tests (comprehensive test suite)
 test: test-unit
 	$(MAKE) test-integration
+
+.PHONY: test-mcp
+test-mcp: all
+	python3 test/mcp_client.py
 
 .PHONY: test-all
 test-all:

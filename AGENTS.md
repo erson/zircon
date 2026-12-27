@@ -28,7 +28,8 @@ benchmarks local. Avoid modifying user services or publishing artifacts.
   src/agent.c. Update docs/agents.md and test/agent.py for protocol changes.
 - HTTP routing and delivery live in src/connection.c and src/asset.c.
   Exercise GET, HEAD, conditional requests, connection reuse and failure paths.
-- Edit offline tools under tools/. Run `make` before testing staged copies.
+- Edit offline tools under tools/. Run `make` before testing staged copies. For the
+  [MCP tools](docs/mcp.md), activate the SDK environment and run `make test-mcp`.
 - Run `make strict`, `make test` and `make sanitize` serially. Some test
   targets rebuild bin and obj. Run `python3 test/agent.py` for a focused
   automation check. See [test/README.md](test/README.md) for optional suites.

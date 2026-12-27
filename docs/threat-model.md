@@ -40,3 +40,9 @@ the same UID can request reloads. Do not share the account with untrusted
 users. A requested PID selects a local control endpoint. The CLI does
 not send OS signals to arbitrary processes. Mock write methods consume
 bounded request bodies without saving them or evaluating submitted data.
+
+The [MCP bridge](mcp.md) trusts its launcher, interpreter, site and parent
+directory. It exposes tools over stdio and starts previews on loopback.
+Treat paths, findings and snapshots as untrusted input. Clients can create
+history and consume local resources. Leave --allow-rollback off unless the
+client is authorized to replace the public tree.

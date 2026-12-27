@@ -25,6 +25,10 @@ Parse stdout one UTF-8 JSON object per line. Keep stderr separate for
 diagnostics and optional --json-log access records. Only --help is human
 readable. Ignore unknown object fields and reject unsupported schema versions.
 
+Agent access records contain method, path (without query), status, bytes
+(body only), mime, encoding, reused and duration_ms. Keep secrets out of
+paths. The [optional MCP server](mcp.md) retains the last 100 records.
+
 | Invocation or transition | event | Meaning |
 |---|---|---|
 | agent --describe | capabilities | Protocol version, defaults, lifecycle and TLS build support |
