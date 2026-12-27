@@ -9,7 +9,6 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import urlsplit
 
 
 def register(commands):
@@ -64,15 +63,16 @@ def run(args):
     workload['digests'] = [expected[1] for _, expected, _ in cases]
     if baseline and (baseline['workload'] != workload or baseline['errors']):
         raise ValueError('Invalid or incompatible baseline')
-    command = [Path(__file__).resolve().parents[1]/'zircon', '--root', args.root, '--port', 'auto']
+    command = [Path(__file__).resolve().parents[1]/'zircon', 'agent', '--root', args.root]
     if not args.close:
         command.append('--keep-alive')
-    server = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+    server = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         line = server.stdout.readline()
-        if not line.startswith('Zircon '):
+        event = json.loads(line)
+        if event.get('schema') != 1 or event.get('event') != 'ready':
             raise ValueError('Server startup failed')
-        port = urlsplit(line.split()[1]).port
+        port = event['port']
 
         def client():
             return http.client.HTTPConnection('127.0.0.1', port, timeout=5)
@@ -137,8 +137,13 @@ def run(args):
             rss = None
         helpers = resource.getrusage(resource.RUSAGE_CHILDREN)
     finally:
-        server.terminate()
-        server.wait(timeout=6)
+        server.stdin.close()
+        try:
+            server.wait(timeout=9)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+            raise ValueError('Benchmark server failed to drain')
         server.stdout.close()
     samples = sorted(n for times, _, _ in results for n in times)
     def percentile(p):

@@ -27,6 +27,18 @@ local domains, QR codes, snapshots, host routing, CORS, rules, limits,
 metrics and HTTPS. See [installation](docs/release.md),
 [architecture](docs/architecture.md) and [verification](IMPLEMENTATION.md).
 
+## Coding agents and CI
+
+```sh
+bin/zircon agent --describe
+bin/zircon agent --check docs/site
+bin/zircon agent docs/site
+```
+
+Agent mode starts a loopback preview and reports the actual URL and PID
+as JSON Lines. Close the pipe feeding the child’s stdin to stop the child. See the
+[automation contract and example](docs/agents.md) and [repository instructions](AGENTS.md).
+
 ## Feature status
 
 ### Implemented today

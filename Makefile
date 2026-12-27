@@ -161,6 +161,7 @@ test-performance:
 
 # Run integration tests only
 test-integration: all
+	python3 test/agent.py
 	python3 test/test_site.py
 	python3 test/features.py
 	python3 test/reload.py

@@ -16,6 +16,8 @@
 #include "connection.h"
 #include "inspector.h"
 #include "control.h"
+#include "agent.h"
+#include <poll.h>
 #include "listener.h"
 #include "live.h"
 #include "metrics.h"
@@ -55,6 +57,9 @@ static void print_platform_info(void) {
 static void print_usage(const char *prog) {
     printf("Usage: %s [serve|check|init] [DIR] [OPTIONS]\n", prog);
     printf("  snapshot create|list|info|diff|prune [--root DIR]\n  rollback VERSION [--root DIR] [--dry-run]\n");
+    printf("  agent DIR          Loopback preview with JSON Lines and automatic port\n");
+    printf("  agent --check DIR  Validate agent options without listening\n");
+    printf("  agent --describe   Show the automation contract as JSON\n");
     printf("  reload [PID]       Reload the server started here or select by PID\n");
     printf("  bench DIR          Benchmark verified loopback responses\n");
     printf("  doctor DIR         Check local links, files and compression\n");
@@ -368,9 +373,15 @@ static int run_multi_threaded(server_config_t config, unsigned num_workers) {
     }
     control_t control;
     control_open(&control);
-    announce(&config, thread_pool_num_workers(g->pool));
+    unsigned active = thread_pool_num_workers(g->pool);
+    if (config.agent) agent_ready(&config, active, control.fd >= 0);
+    else announce(&config, active);
     while (!g_shutdown) {
-        sleep(1);
+        if (config.stdin_pipe) {
+            struct pollfd owner = {STDIN_FILENO, POLLIN, 0};
+            int n = poll(&owner, 1, 1000);
+            if (n > 0 || (n < 0 && errno != EINTR)) break;
+        } else sleep(1);
         if (g_shutdown || (config.inspect && inspector_input())) break;
         thread_pool_adjust(g->pool);
         if (!control_receive(&control) && !g_reload) continue;
@@ -421,13 +432,14 @@ static int run_single_threaded(server_config_t config) {
 
     server_destroy(server);
     get_timestamp_str(ts, sizeof(ts));
-    printf("[%s] Server stopped\n", ts);
+    if (!config.agent) printf("[%s] Server stopped\n", ts);
     return 0;
 }
 
 static int saved_argc;
 static char **saved_argv;
 static bool refresh(server_config_t *next);
+static const char *agent_error = "invalid_config";
 
 static int run_cli(int argc, char *argv[], server_config_t *next) {
     if (argc > 1 && !strcmp(argv[1], "reload")) {
@@ -477,10 +489,21 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         return 0;
     }
     bool check = argc > 1 && !strcmp(argv[1], "check");
-    int start = check || (argc > 1 && !strcmp(argv[1], "serve")) ? 2 : 1;
+    cfg.agent = argc > 1 && !strcmp(argv[1], "agent");
+    if (cfg.agent) {
+        cfg.port = 0;
+        cfg.automatic_port = cfg.health = true;
+        cfg.root_dir[0] = 0;
+        struct stat input;
+        cfg.stdin_pipe = !fstat(STDIN_FILENO, &input) && S_ISFIFO(input.st_mode);
+    }
+    bool validate_agent = cfg.agent && argc > 2 && !strcmp(argv[2], "--check");
+    int start = cfg.agent || check || (argc > 1 && !strcmp(argv[1], "serve")) ? 2 : 1;
+    if (validate_agent) start++;
     for (int pass = 0; pass < 2; pass++) {
         for (int i = start; i < argc; i++) {
             const char *arg = argv[i];
+            if (cfg.agent && (!strcmp(arg, "--help") || !strcmp(arg, "--platform-info"))) goto invalid;
             if (!strcmp(arg, "--help")) { print_usage(argv[0]); return 0; }
             if (!strcmp(arg, "--platform-info")) { print_platform_info(); return 0; }
             if (!strcmp(arg, "--open")) { cfg.open_browser = true; continue; }
@@ -512,6 +535,11 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         }
     }
     struct stat st;
+    if (cfg.agent && (cfg.open_browser || cfg.inspect || cfg.qr || *cfg.domain || cfg.site_count ||
+                      (strcmp(cfg.bind_addr, "127.0.0.1") && strcmp(cfg.bind_addr, "::1")))) {
+        fprintf(stderr, "Agent mode requires one loopback site without interactive options or a custom domain\n");
+        return 1;
+    }
     if (cfg.minimum || cfg.maximum) {
         if (!cfg.minimum || cfg.minimum > cfg.maximum || workers >= 0) goto invalid;
         workers = (int)cfg.maximum;
@@ -558,6 +586,7 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         SSL_CTX_free(ctx);
     }
 #endif
+    if (validate_agent) return 0;
     if (check) {
         for (unsigned i = 0; i < cfg.site_count; i++) {
             const site_config_t *site = &cfg.sites[i];
@@ -577,6 +606,7 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         *next = cfg;
         return 0;
     }
+    if (cfg.agent) agent_error = "server_failed";
     if (cfg.inspect) inspector_begin();
     metrics_begin();
     signal(SIGPIPE, SIG_IGN);
@@ -599,5 +629,20 @@ static bool refresh(server_config_t *next) {
 int main(int argc, char *argv[]) {
     saved_argc = argc;
     saved_argv = argv;
-    return run_cli(argc, argv, NULL);
+    bool agent = argc > 1 && !strcmp(argv[1], "agent");
+    if (agent && argc == 3 && !strcmp(argv[2], "--describe")) {
+        agent_describe();
+        return 0;
+    }
+    if (agent && argc == 3 && !strcmp(argv[2], "--help")) {
+        print_usage(argv[0]);
+        return 0;
+    }
+    int rc = run_cli(argc, argv, NULL);
+    if (agent) {
+        bool check = argc > 2 && !strcmp(argv[2], "--check");
+        if (rc) agent_result("error", agent_error);
+        else agent_result(check ? "valid" : "stopped", "ok");
+    }
+    return rc;
 }

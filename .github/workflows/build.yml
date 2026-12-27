@@ -46,7 +46,7 @@ jobs:
       - run: |
           version=${GITHUB_SHA:0:12}
           if [[ $GITHUB_REF == refs/tags/v* ]]; then version=${GITHUB_REF_NAME#v}; fi
-          tar czf "zircon-$version-$(uname -s)-$(uname -m).tar.gz" bin/zircon bin/zircon-tools bin/completions www conf LICENSE README.md docs tools/dashboard.py IMPLEMENTATION.md ROADMAP.md CONTRIBUTING.md pano/README.md test/README.md fuzz/README.md
+          tar czf "zircon-$version-$(uname -s)-$(uname -m).tar.gz" bin/zircon bin/zircon-tools bin/completions www conf LICENSE README.md AGENTS.md docs tools/dashboard.py IMPLEMENTATION.md ROADMAP.md CONTRIBUTING.md pano/README.md test/README.md fuzz/README.md
       - uses: actions/upload-artifact@v4
         with:
           name: zircon-${{ matrix.os }}

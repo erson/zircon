@@ -21,6 +21,8 @@ Shell runner logs go to `artifacts/test-logs`. Run `make test-clean` to
 remove test binaries and logs. See [fuzzing](../fuzz/README.md) and
 [benchmarks](../docs/benchmarks.md) for separate workflows.
 
+- `python3 test/agent.py` checks versioned events, validation, loopback
+  restrictions, simultaneous previews, reload and parent pipe shutdown.
 - `python3 test/features.py` exercises listeners, rules, preflight, hosts,
   mocks, scheduling, reload, cache invalidation, metrics and benchmarking.
 - `python3 test/reload.py` covers acknowledged reload, rejected changes,

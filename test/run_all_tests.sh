@@ -123,6 +123,7 @@ build_tests() {
             $PROJECT_ROOT/src/live.c \
             $PROJECT_ROOT/src/metrics.c \
             $PROJECT_ROOT/src/cors.c \
+            $PROJECT_ROOT/src/agent.c \
             $PROJECT_ROOT/src/control.c \
             $PROJECT_ROOT/src/inspector.c \
             $PROJECT_ROOT/src/asset.c \
@@ -187,6 +188,7 @@ run_performance_tests() {
 run_integration_tests() {
     print_header "Integration Tests"
     
+    run_test agent "python3 test/agent.py"
     run_test site_tools "python3 test/test_site.py"
     run_test features "python3 test/features.py"
     run_test reload "python3 test/reload.py"

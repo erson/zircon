@@ -424,7 +424,8 @@ static void process_request(connection_t *conn, size_t header_size) {
         return;
     }
     const rules_t *rules = conn->handler->rules[site ? site - cfg->sites : 0];
-    if (rules) {
+    bool health_path = cfg->health && (!strcmp(path, "/healthz") || !strcmp(path, "/readyz"));
+    if (rules && !(cfg->agent && health_path)) {
         char location[1024], extra[1050];
         int code = rules_redirect(rules, req.path, query, location);
         if (code < 0) { send_error_response(conn, 400, "Bad Request"); return; }
@@ -434,7 +435,7 @@ static void process_request(connection_t *conn, size_t header_size) {
             return;
         }
     }
-    if (cfg->health && (!strcmp(path, "/healthz") || !strcmp(path, "/readyz"))) {
+    if (health_path) {
         struct stat root;
         bool ready = !strcmp(path, "/healthz") ||
             (!fstat(conn->root_fd, &root) && root.st_nlink && !faccessat(conn->root_fd, ".", R_OK | X_OK, 0));

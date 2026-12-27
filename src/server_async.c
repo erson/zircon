@@ -3,6 +3,7 @@
 #include "connection.h"
 #include "inspector.h"
 #include "control.h"
+#include "agent.h"
 #include "platform/compat.h"
 #include "platform/event_loop.h"
 #include "platform/sendfile.h"
@@ -137,7 +138,7 @@ static void on_accept(event_loop_t *loop, socket_t fd,
     socket_t client_fd = accept(server->sock_fd, (struct sockaddr*)&client_addr, &client_len);
     if (client_fd < 0) {
         if (errno != EAGAIN && errno != EWOULDBLOCK) {
-            printf("[%s] Accept failed: %s\n", ts, strerror(errno));
+            fprintf(stderr, "[%s] Accept failed: %s\n", ts, strerror(errno));
         }
         return;
     }
@@ -172,6 +173,14 @@ static void on_control(event_loop_t *loop, socket_t fd, event_flags_t events, vo
     } else if (control_receive(c)) reloading = 1;
 }
 
+/* The owner pipe carries no requests. Data or EOF ends the preview. */
+static void on_owner_event(event_loop_t *loop, socket_t fd, event_flags_t events, void *data) {
+    (void)events;
+    (void)data;
+    event_loop_remove(loop, fd);
+    stopping = 1;
+}
+
 bool server_run(server_t *server) {
     char ts[32];
     get_timestamp(ts, sizeof(ts));
@@ -189,6 +198,10 @@ bool server_run(server_t *server) {
     if (event_loop_add(server->event_loop, server->sock_fd, EVENT_READ, on_accept, server) < 0)
         return false;
 
+    if (server->config.stdin_pipe &&
+        event_loop_add(server->event_loop, STDIN_FILENO, EVENT_READ, on_owner_event, NULL) < 0)
+        return false;
+
     control_t control;
     control_open(&control);
     if (control.fd >= 0 && event_loop_add(server->event_loop, control.fd, EVENT_READ,
@@ -196,7 +209,8 @@ bool server_run(server_t *server) {
         fprintf(stderr, "Cannot watch local reload socket, use SIGHUP\n");
         control_close(&control);
     }
-    announce(&server->config, 1);
+    if (server->config.agent) agent_ready(&server->config, 1, control.fd >= 0);
+    else announce(&server->config, 1);
     connection_handler_t *old = NULL;
     struct timespec retired = {0};
     bool success = true;
@@ -254,11 +268,11 @@ bool server_run(server_t *server) {
         connection_handler_destroy(old);
     }
     get_timestamp(ts, sizeof(ts));
-    printf("\n[%s] Graceful shutdown initiated...\n", ts);
+    if (!server->config.agent) printf("\n[%s] Graceful shutdown initiated...\n", ts);
 
     connection_handler_close_all(server->conn_handler, server->event_loop);
 
-    printf("[%s] All connections closed\n", ts);
+    if (!server->config.agent) printf("[%s] All connections closed\n", ts);
 
     return success;
 }
