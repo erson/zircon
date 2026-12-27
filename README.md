@@ -4,20 +4,36 @@
 
 A small, experimental HTTP/1.1 static file server written in C. The default
 build needs a C compiler, Make and POSIX threads. It uses kqueue on macOS and
-epoll on Linux. Python 3 is used for tests and the optional terminal dashboard.
+epoll on Linux. Python 3.10+ runs tests, offline tools and the optional dashboard.
 
-**For development and review.** The C server has no native TLS or HTTP/2.
+**For development and review.** The default build uses HTTP/1.x.
+An optional experimental build provides HTTPS and HTTP/2.
 Keep it on loopback while experimenting. This AI-assisted project has not
 undergone an independent production security review.
 
 [Quick start](#try-it-locally) · [Deployment](docs/operations.md) ·
 [Benchmarks](docs/benchmarks.md) · [Roadmap](ROADMAP.md)
 
-## Implemented / not implemented
+## Development workflow
+
+```sh
+make
+bin/zircon docs/site --port auto --live --open
+```
+
+Use `bin/zircon .` inside a public build directory. Never serve a private
+checkout. Try [the operator guide](docs/guide.md) for mock JSON, inspector,
+local domains, QR codes, snapshots, host routing, CORS, rules, limits,
+metrics and HTTPS. See [installation](docs/release.md),
+[architecture](docs/architecture.md) and [verification](IMPLEMENTATION.md).
+
+## Feature status
 
 ### Implemented today
 
 - Static file serving from a configured web root
+- Optional clean URLs, SPA fallback and immutable JS/CSS caching
+- Custom 403, 404 and 500 HTML pages with plain text fallback
 - HTTP/1.x request handling for `GET` and `HEAD`
 - Optional HTTP keep-alive
 - kqueue/epoll event backends where supported by the platform layer
@@ -36,8 +52,6 @@ undergone an independent production security review.
 
 ### Outside the native server
 
-- TLS / HTTPS termination
-- HTTP/2
 - HTTP/3
 - Reverse proxying
 - CGI or dynamic application execution
@@ -64,31 +78,44 @@ Other useful commands:
 make test
 ```
 
+## Site tools
+
+```sh
+bin/zircon doctor ./dist
+bin/zircon pack ./dist -o ./my-site
+./my-site --port 8080
+bin/zircon ./dist --network 3g
+```
+
+Keep the built `bin/zircon-tools` directory next to `zircon`. Doctor and Pack
+use Python 3.10+. Pack also requires a native C compiler and zlib development
+files (Debian package `zlib1g-dev`). The resulting executable runs offline
+on a compatible OS and CPU with the system C and zlib libraries. It needs no
+Python or separate web root. The minimal Docker image serves files only.
+
+Doctor checks static HTML and CSS links and reports hidden paths, symlinks, large images
+and missing or inconsistent compression. Pack embeds a trusted static directory, refuses
+existing outputs and expands to a private temporary directory at startup.
+See [tool limits](docs/operations.md#site-inspection-and-packaging).
+
+Try [Pano](pano/README.md) for a drag-and-drop page editor that publishes
+read-only snapshots through Zircon.
+
 ## Usage
 
-```text
-Usage: ./bin/zircon [serve|check] [OPTIONS]
-  init               Create zircon.conf without overwriting it
-  check              Validate configuration and web root
-  serve              Listen for HTTP requests (default)
-  --json-log         Report completed requests to stderr
-Options:
-  --config FILE      Load config from FILE
-  --platform-info    Show platform capabilities
-  --workers N        Run with N worker threads (0=auto, default=single-threaded)
-  --port PORT        Listen on PORT (default: 8000)
-  --bind ADDR        Bind to ADDR (default: 127.0.0.1)
-  --root DIR         Serve files from DIR (default: www)
-  --timeout SEC      Connection timeout in seconds (default: 30)
-  --keep-alive       Enable HTTP Keep-Alive
-  --help             Show this help
-```
+Run `bin/zircon --help` for the built server switches and
+`bin/zircon bench --help` for workload selection. The
+[CLI and configuration reference](docs/guide.md) includes examples.
+
+Run `bin/zircon reload` in the server's launch directory to apply compatible
+configuration changes. The command waits for confirmation. Use
+`bin/zircon reload PID` to select one of several instances.
 
 ## Configuration file
 
 Use `bin/zircon init` to create `zircon.conf`, then pass it explicitly with
 `--config zircon.conf`. CLI values override file values. Unknown keys, invalid
-IPv4 addresses, invalid numbers and inaccessible roots fail startup.
+IP addresses, invalid numbers and inaccessible roots fail startup.
 Paths are relative to the working directory. Symlinks below the root are refused.
 
 Example `conf/server.conf`:
@@ -107,7 +134,15 @@ max_request_size = 8192
 
 # Features
 keep_alive = false
+spa = false
+clean_urls = false
+immutable = false
+network = off
 ```
+
+For a frontend build, try `bin/zircon serve --root dist --clean-urls --spa`.
+Add `--immutable` only if filenames change with the content.
+See [routing and cache rules](docs/operations.md#routing-and-caching).
 
 ## Project structure
 
@@ -115,7 +150,7 @@ keep_alive = false
 zircon/
 ├── src/                 # Server, HTTP, rate limiting, logging, platform code
 ├── include/             # Public/internal headers
-├── test/                # C and shell-based tests
+├── test/                # C, Python and shell tests
 ├── docs/                # Security, audit, benchmark, and hardening notes
 ├── fuzz/                # Request parser fuzz target
 ├── www/                 # Default web root
@@ -149,7 +184,7 @@ make sanitize     # Live HTTP test under ASan and UBSan
 make fuzz         # Clang with libFuzzer, see fuzz/README.md
 ```
 
-`make test-all` retains the legacy shell runner with extra environment requirements.
+See the [test guide](test/README.md) for optional performance and memory checks.
 To serve the [offline guide](docs/site/index.html), run
 `bin/zircon serve --root docs/site` and open http://127.0.0.1:8000/.
 
@@ -191,8 +226,7 @@ and documented in `docs/benchmarks.md`.
 
 ## Limitations
 
-- No built-in TLS support
-- No HTTP/2 or HTTP/3 support
+- The default binary excludes TLS and HTTP/2. HTTP/3 is unavailable.
 - No reverse proxy or dynamic application support
 - Path handling and HTTP parsing need additional tests and fuzzing
 - Sandbox support is not production-grade and is not currently documented as a

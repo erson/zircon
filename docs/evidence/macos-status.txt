@@ -1,0 +1,23 @@
+clean PASS
+all PASS
+strict PASS
+test PASS
+test-all PASS
+test-memory SKIP (Valgrind unavailable)
+sanitize PASS
+completions PASS
+tls PASS
+sanfeatures PASS
+bash PASS
+zsh PASS
+formula PASS
+h2 PASS
+browser PASS
+dashboard PASS
+pano PASS
+tsbuild PASS
+tsan PASS
+tsfeatures PASS
+doctor PASS
+diff PASS
+benchmark PASS

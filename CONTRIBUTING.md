@@ -9,8 +9,9 @@ reproducibility, and precise claims over feature breadth.
 Please run, at minimum:
 
 ```bash
-make
+make strict
 make test
+make sanitize
 ```
 
 If you touch HTTP parsing, path handling, file serving, defensive headers,
@@ -51,3 +52,5 @@ For non-sensitive issues, open a GitHub issue with:
 
 A dedicated `SECURITY.md` with vulnerability reporting guidance is planned in a
 follow-up hardening step.
+
+See the [test matrix](test/README.md), [architecture](docs/architecture.md) and [release checklist](docs/release.md).

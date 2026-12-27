@@ -4,9 +4,15 @@ class Zircon < Formula
   license "MIT"
   head "https://github.com/erson/zircon.git", branch: "main"
 
+  depends_on "python@3.14"
+
   def install
     system "make", "CC=#{ENV.cc}"
-    bin.install "bin/zircon"
+    system "make", "completions"
+    bin.install "bin/zircon", "bin/zircon-tools"
+    bash_completion.install "bin/completions/zircon.bash" => "zircon"
+    zsh_completion.install "bin/completions/_zircon"
+    fish_completion.install "bin/completions/zircon.fish"
     (pkgshare/"www").install Dir["www/*"]
   end
 

@@ -14,6 +14,22 @@
 <pre><code>make
 bin/zircon check --config conf/server.conf
 bin/zircon serve --root www --keep-alive</code></pre>
+<h2>Preview edits</h2>
+<pre><code>bin/zircon docs/site --live --open --port auto
+bin/zircon doctor docs/site --json
+bin/zircon bench docs/site --duration 5s --connections 8</code></pre>
+<p>Use one server at a time. The first command selects a free loopback port. Save guide.css to replace the stylesheet while keeping page state. HTML edits refresh the page. Add <code>--inspect</code> to see completed requests and enter <code>p</code> to pause.</p>
+<h2>Save a version</h2>
+<pre><code>bin/zircon snapshot create --root docs/site --name draft
+bin/zircon snapshot list --root docs/site
+bin/zircon rollback draft --root docs/site --dry-run</code></pre>
+<p>Keep the private sibling history outside public roots. Stop writers before restoring. Reload the server after directory exchange.</p>
+<h2>Choose a listener</h2>
+<p>Pass <code>--bind ::1</code> for IPv6 loopback. The optional <code>make tls</code> target needs OpenSSL and nghttp2. Use <code>bin/zircon-tls</code> with <code>--cert</code> and <code>--key</code> for experimental HTTP/2.</p>
+<h2>Serve a frontend build</h2>
+<pre><code>bin/zircon serve --root dist --clean-urls --spa</code></pre>
+<p>For <code>/about</code>, Zircon tries <code>about.html</code> before the SPA entry point. Missing scripts still return 404. Add <code>404.html</code> to customize that page.</p>
+<p>Enable <code>--immutable</code> only for versioned builds. Names such as <code>app.12ab34cd.js</code> then get a one-year cache lifetime.</p>
 <h2>Request part of a file</h2>
 <p>Open another terminal. Expect a 206 response and the first eight bytes of the home page.</p>
 <pre><code>curl -i -r 0-7 http://127.0.0.1:8000/</code></pre>

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-for cmd in ab nginx caddy curl; do command -v "$cmd"; done
+for cmd in python3 nginx caddy curl; do command -v "$cmd"; done
 tmp=$(mktemp -d)
 pid=
 cleanup() {
@@ -9,11 +9,11 @@ cleanup() {
 }
 trap cleanup EXIT
 uname -smr
-git rev-parse HEAD
+git rev-parse HEAD 2>/dev/null || echo "Isolated source copy"
 cc --version | head -1
 nginx -v 2>&1
 caddy version
-ab -V
+python3 --version
 export XDG_CONFIG_HOME="$tmp" XDG_DATA_HOME="$tmp"
 dd if=/dev/zero of="$tmp/file.txt" bs=1024 count=16 2>/dev/null
 cat > "$tmp/nginx.conf" <<CONF
@@ -36,6 +36,7 @@ CONF
 mkdir "$tmp/logs"
 run() {
     local url="http://127.0.0.1:$1/file.txt"
+    local port=$1
     shift
     echo "$@"
     "$@" >"$tmp/server.log" 2>&1 &
@@ -46,11 +47,7 @@ run() {
     done
     kill -0 "$pid" || { cat "$tmp/server.log"; exit 1; }
     cmp "$tmp/file.txt" "$tmp/check"
-    echo "ab -n 2000 -c 8 -k $url"
-    ab -n 2000 -c 8 -k "$url" > "$tmp/report"
-    cat "$tmp/report"
-    grep -Eq 'Failed requests: +0$' "$tmp/report"
-    ! grep -q 'Non-2xx responses:' "$tmp/report" || exit 1
+    python3 bench/verified.py --fixture "$port" "$tmp/file.txt"
     kill "$pid"
     wait "$pid" || true
     pid=

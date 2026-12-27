@@ -4,6 +4,8 @@
 #include <string.h>
 #include <time.h>
 #include <pthread.h>
+#include <unistd.h>
+#include <stdbool.h>
 
 /* Logger state */
 static FILE *log_file = NULL;
@@ -75,6 +77,7 @@ void log_write(log_level_t level, const char *fmt, ...) {
         return;
     }
     
+    pthread_mutex_lock(&log_mutex);
     /* Ensure log_file is valid */
     if (!log_file) {
         log_file = stderr;
@@ -83,7 +86,9 @@ void log_write(log_level_t level, const char *fmt, ...) {
     /* Get current time */
     time_t now = time(NULL);
     char time_str[32];
-    strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", localtime(&now));
+    struct tm local;
+    localtime_r(&now, &local);
+    strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", &local);
 
     /* Format message */
     char message[1024];
@@ -93,8 +98,6 @@ void log_write(log_level_t level, const char *fmt, ...) {
     va_end(args);
 
     /* Write log entry */
-    pthread_mutex_lock(&log_mutex);
-    
     /* Log to file if needed */
     if (output_mode == LOG_TO_FILE || output_mode == LOG_TO_BOTH) {
         if (log_file != stderr) {
@@ -107,9 +110,9 @@ void log_write(log_level_t level, const char *fmt, ...) {
     if (output_mode == LOG_TO_CONSOLE || output_mode == LOG_TO_BOTH || log_file == stderr) {
         /* Use colors for console output */
         if (level < LOG_LEVEL_COUNT) {
-            fprintf(stderr, "%s[%s] %s: %s%s\n", 
-                    level_colors[level], time_str, level_strings[level], 
-                    message, reset_color);
+            bool color = isatty(STDERR_FILENO) && !getenv("NO_COLOR");
+            fprintf(stderr, "%s[%s] %s: %s%s\n", color ? level_colors[level] : "",
+                    time_str, level_strings[level], message, color ? reset_color : "");
         } else {
             fprintf(stderr, "[%s] UNKNOWN: %s\n", time_str, message);
         }

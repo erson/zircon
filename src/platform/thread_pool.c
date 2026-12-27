@@ -7,7 +7,6 @@
 #include <stdatomic.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
-#include <netinet/tcp.h>
 #include <arpa/inet.h>
 
 unsigned int platform_cpu_count(void);
@@ -21,7 +20,8 @@ struct worker {
     socket_t listen_fd;
     thread_pool_t *pool;
     
-    worker_stats_t stats;
+    atomic_uint active;
+    atomic_bool retiring;
     
     worker_accept_cb on_accept;
     worker_periodic_cb on_periodic;
@@ -31,61 +31,15 @@ struct worker {
 
 struct thread_pool {
     worker_t *workers;
-    unsigned int num_workers;
+    unsigned int num_workers, started, cooldown;
     bool pin_to_cpu;
     atomic_bool running;
     
     worker_config_t config;
 };
 
-static socket_t create_listen_socket(const char *bind_addr, uint16_t port, int backlog) {
-    socket_t fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) {
-        perror("socket");
-        return -1;
-    }
-    
-    zircon_set_reuseaddr(fd);
-    
-#if defined(ZIRCON_HAS_SO_REUSEPORT)
-    if (zircon_set_reuseport(fd) < 0) {
-        perror("SO_REUSEPORT");
-    }
-#endif
-    
-    zircon_set_nonblocking(fd);
-    
-    int opt = 1;
-    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &opt, sizeof(opt));
-    
-    struct sockaddr_in addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(port);
-    
-    if (bind_addr && strcmp(bind_addr, "0.0.0.0") != 0) {
-        if (inet_pton(AF_INET, bind_addr, &addr.sin_addr) != 1) {
-            close(fd);
-            return -1;
-        }
-    } else {
-        addr.sin_addr.s_addr = INADDR_ANY;
-    }
-    
-    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        perror("bind");
-        close(fd);
-        return -1;
-    }
-    
-    if (listen(fd, backlog) < 0) {
-        perror("listen");
-        close(fd);
-        return -1;
-    }
-    
-    return fd;
-}
+// Only the fully initialized generation accepts new clients.
+static _Atomic(thread_pool_t *) serving;
 
 static void on_accept_event(event_loop_t *loop, socket_t fd, 
                             event_flags_t events, void *userdata) {
@@ -101,7 +55,8 @@ static void on_accept_event(event_loop_t *loop, socket_t fd,
     }
     
     for (int i = 0; i < 16; i++) {
-        struct sockaddr_in client_addr;
+        if (serving != worker->pool || worker->retiring) return;
+        struct sockaddr_storage client_addr;
         socklen_t addr_len = sizeof(client_addr);
         
         socket_t client_fd = accept(fd, (struct sockaddr *)&client_addr, &addr_len);
@@ -112,19 +67,10 @@ static void on_accept_event(event_loop_t *loop, socket_t fd,
             continue;
         }
         
-        zircon_set_nonblocking(client_fd);
-        
-        int opt = 1;
-        setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, &opt, sizeof(opt));
-        
-        worker->stats.connections_accepted++;
-        worker->stats.connections_active++;
-        
         if (worker->on_accept) {
             worker->on_accept(worker, client_fd, &client_addr, worker->userdata);
         } else {
             close(client_fd);
-            worker->stats.connections_active--;
         }
     }
 }
@@ -141,54 +87,24 @@ static void *worker_thread_main(void *arg) {
         platform_thread_set_affinity(pthread_self(), worker->id);
     }
     
-    worker->listen_fd = create_listen_socket(
-        pool->config.bind_addr,
-        pool->config.port,
-        pool->config.backlog
-    );
-    
-    if (worker->listen_fd < 0) {
-        fprintf(stderr, "Worker %u: failed to create listen socket\n", worker->id);
-        return NULL;
-    }
-    
-    event_loop_config_t loop_config = event_loop_default_config();
-    loop_config.max_events = worker->max_connections;
-    
-    worker->event_loop = event_loop_create(&loop_config);
-    if (!worker->event_loop) {
-        fprintf(stderr, "Worker %u: failed to create event loop\n", worker->id);
-        close(worker->listen_fd);
-        return NULL;
-    }
-    
-    if (event_loop_add(worker->event_loop, worker->listen_fd, 
-                       EVENT_READ, on_accept_event, worker) != ZIRCON_OK) {
-        fprintf(stderr, "Worker %u: failed to add listen socket to event loop\n", worker->id);
-        event_loop_destroy(worker->event_loop);
-        close(worker->listen_fd);
-        return NULL;
-    }
-    
-    printf("Worker %u: listening on port %d (CPU %u)\n", 
-           worker->id, pool->config.port, worker->id);
-    
-    while (pool->running) {
-        int result = event_loop_run_once(worker->event_loop, 1000);
+    int wait = 1000;
+    while (pool->running && !worker->retiring) {
+        int result = event_loop_run_once(worker->event_loop, wait);
         if (result < 0 && result != ZIRCON_TIMEOUT) {
             break;
         }
         if (worker->on_periodic) {
-            worker->on_periodic(worker, worker->userdata);
+            wait = worker->on_periodic(worker, worker->userdata);
         }
     }
     
+    event_loop_remove(worker->event_loop, worker->listen_fd);
+    if (pool->config.drain) pool->config.drain(worker, worker->userdata);
     event_loop_destroy(worker->event_loop);
     close(worker->listen_fd);
     worker->event_loop = NULL;
     worker->listen_fd = -1;
     
-    printf("Worker %u: shutdown complete\n", worker->id);
     return NULL;
 }
 
@@ -200,32 +116,8 @@ unsigned int worker_get_id(worker_t *worker) {
     return worker ? worker->id : 0;
 }
 
-void worker_get_stats(worker_t *worker, worker_stats_t *stats) {
-    if (worker && stats) {
-        *stats = worker->stats;
-    }
-}
-
-void worker_stat_connection_accepted(worker_t *worker) {
-    if (worker) worker->stats.connections_accepted++;
-}
-
-void worker_stat_connection_closed(worker_t *worker) {
-    if (worker && worker->stats.connections_active > 0) {
-        worker->stats.connections_active--;
-    }
-}
-
-void worker_stat_bytes_received(worker_t *worker, size_t bytes) {
-    if (worker) worker->stats.bytes_received += bytes;
-}
-
-void worker_stat_bytes_sent(worker_t *worker, size_t bytes) {
-    if (worker) worker->stats.bytes_sent += bytes;
-}
-
-void worker_stat_request_processed(worker_t *worker) {
-    if (worker) worker->stats.requests_processed++;
+void worker_set_active(worker_t *worker, unsigned count) {
+    worker->active = count;
 }
 
 thread_pool_t *thread_pool_create(const thread_pool_config_t *config) {
@@ -262,39 +154,72 @@ thread_pool_t *thread_pool_create(const thread_pool_config_t *config) {
         w->on_periodic = config->worker.on_periodic;
         w->userdata = config->worker.userdata;
         w->max_connections = config->worker.max_connections;
-        memset(&w->stats, 0, sizeof(w->stats));
+        atomic_init(&w->active, 0);
+        atomic_init(&w->retiring, false);
     }
     
     return pool;
 }
 
+static bool start_worker(thread_pool_t *pool) {
+    worker_t *w = &pool->workers[pool->started];
+    w->retiring = false;
+    w->active = 0;
+    event_loop_config_t config = event_loop_default_config();
+    config.max_events = w->max_connections;
+    w->listen_fd = fcntl(pool->config.listener, F_DUPFD_CLOEXEC, 0);
+    w->event_loop = event_loop_create(&config);
+    if (w->listen_fd < 0 || !w->event_loop ||
+        event_loop_add(w->event_loop, w->listen_fd, EVENT_READ, on_accept_event, w) != ZIRCON_OK ||
+        (pool->config.prepare && !pool->config.prepare(w, w->userdata)) ||
+        pthread_create(&w->thread, NULL, worker_thread_main, w) != 0) {
+        if (pool->config.drain) pool->config.drain(w, w->userdata);
+        if (w->listen_fd >= 0) close(w->listen_fd);
+        if (w->event_loop) event_loop_destroy(w->event_loop);
+        fprintf(stderr, "Failed to start worker %u\n", w->id);
+        return false;
+    }
+    pool->started++;
+    return true;
+}
+
 int thread_pool_start(thread_pool_t *pool) {
     if (!pool || pool->running) return -1;
-    
     pool->running = true;
-    
-    for (unsigned int i = 0; i < pool->num_workers; i++) {
-        worker_t *w = &pool->workers[i];
-        if (pthread_create(&w->thread, NULL, worker_thread_main, w) != 0) {
-            fprintf(stderr, "Failed to create worker thread %u\n", i);
-            pool->running = false;
-            for (unsigned int j = 0; j < i; j++) pthread_join(pool->workers[j].thread, NULL);
+    unsigned n = pool->config.minimum ? pool->config.minimum : pool->num_workers;
+    while (pool->started < n) {
+        if (!start_worker(pool)) {
+            thread_pool_stop(pool);
             return -1;
         }
     }
-    
+    serving = pool;
     return 0;
+}
+
+void thread_pool_adjust(thread_pool_t *pool) {
+    if (!pool->config.minimum) return;
+    if (pool->cooldown) { pool->cooldown--; return; }
+    unsigned active = 0;
+    for (unsigned i = 0; i < pool->started; i++) active += pool->workers[i].active;
+    if (active >= 32 * pool->started && pool->started < pool->num_workers) {
+        if (!start_worker(pool)) return;
+    } else if (active < 8 * (pool->started - 1) && pool->started > pool->config.minimum) {
+        worker_t *last = &pool->workers[--pool->started];
+        last->retiring = true;
+        pthread_join(last->thread, NULL);
+    } else return;
+    pool->cooldown = 4;
+    fprintf(stderr, "Workers now active: %u\n", pool->started);
 }
 
 void thread_pool_stop(thread_pool_t *pool) {
     if (!pool || !pool->running) return;
     
+    if (serving == pool) serving = NULL;
     pool->running = false;
     
-    for (unsigned int i = 0; i < pool->num_workers; i++) {
-        worker_t *w = &pool->workers[i];
-        pthread_join(w->thread, NULL);
-    }
+    while (pool->started) pthread_join(pool->workers[--pool->started].thread, NULL);
 }
 
 void thread_pool_destroy(thread_pool_t *pool) {
@@ -309,24 +234,5 @@ void thread_pool_destroy(thread_pool_t *pool) {
 }
 
 unsigned int thread_pool_num_workers(thread_pool_t *pool) {
-    return pool ? pool->num_workers : 0;
-}
-
-void thread_pool_get_stats(thread_pool_t *pool, worker_stats_t *stats) {
-    if (!pool || !stats) return;
-    
-    memset(stats, 0, sizeof(*stats));
-    
-    for (unsigned int i = 0; i < pool->num_workers; i++) {
-        worker_stats_t *ws = &pool->workers[i].stats;
-        stats->connections_accepted += ws->connections_accepted;
-        stats->connections_active += ws->connections_active;
-        stats->bytes_received += ws->bytes_received;
-        stats->bytes_sent += ws->bytes_sent;
-        stats->requests_processed += ws->requests_processed;
-    }
-}
-
-bool thread_pool_is_running(thread_pool_t *pool) {
-    return pool ? pool->running : false;
+    return pool ? pool->started : 0;
 }

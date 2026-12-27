@@ -4,10 +4,11 @@ WORKDIR /build
 COPY Makefile .
 COPY include include
 COPY src src
-RUN make LDFLAGS="-static -lpthread"
+RUN mkdir /build/runtime && make bin/zircon LDFLAGS="-static -lpthread"
 
 FROM scratch
 COPY --from=build /build/bin/zircon /zircon
+COPY --from=build --chown=65534:65534 /build/runtime /tmp
 COPY www /www
 USER 65534:65534
 EXPOSE 8000

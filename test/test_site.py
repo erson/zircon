@@ -1,0 +1,158 @@
+"""Native packaging, offline inspection and response shaping on loopback."""
+import gzip
+import json
+import http.client
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+zircon = Path('bin/zircon').resolve()
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp) / 'site'
+    app = Path(tmp) / 'my app'
+    (root / 'css').mkdir(parents=True)
+    (root / 'index.html').write_text('<link href="css/site.css?v=1"><a href="https://example.com">x</a>')
+    css = b'x' * 60000
+    file = root / 'css/site.css'
+    file.write_bytes(css)
+    (root / 'empty.txt').touch()
+    (root / '.env').touch()
+    doctor = [zircon, 'doctor', root]
+    pack = [zircon, 'pack', root, '-o', app]
+    assert subprocess.run(pack).returncode == 1 and not app.exists()
+    file.unlink()
+    report = subprocess.run(doctor, capture_output=True, text=True)
+    assert report.returncode == 1 and '.env' in report.stderr and 'Broken link' in report.stderr
+    (root / '.env').unlink()
+    file.write_bytes(css)
+    assert 'compression' in subprocess.check_output(doctor, text=True)
+    gz = gzip.compress(css)
+    (root / 'css/site.css.gz').write_bytes(gz)
+    subprocess.run(pack, check=True)
+    assert subprocess.run(pack).returncode == 1
+    assert subprocess.run([app, "--root", root], timeout=3).returncode == 1
+    shutil.rmtree(root)
+    for profile, minimum in [('3g', .8), ('4g', .09), ('off', 0)]:
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+        args = [app, '--port', str(port), '--network', profile, '--keep-alive']
+        if profile == '4g':
+            args += ['--workers', '2']
+        server = subprocess.Popen(args, cwd=tmp, stdout=subprocess.DEVNULL)
+        client = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+        try:
+            for _ in range(100):
+                try:
+                    client.connect()
+                    break
+                except ConnectionRefusedError:
+                    assert server.poll() is None
+                    time.sleep(.02)
+            start = time.monotonic()
+            client.request('GET', '/css/site.css')
+            response = client.getresponse()
+            latency = time.monotonic() - start
+            assert response.read() == css
+            elapsed = time.monotonic() - start
+            print(profile, 'headers', round(latency, 3), 'total', round(elapsed, 3))
+            assert elapsed >= minimum and latency >= minimum / 3
+            client.request('GET', '/css/site.css', headers={'Accept-Encoding':'gzip'})
+            assert client.getresponse().read() == gz
+            client.request('GET', '/empty.txt')
+            response = client.getresponse()
+            assert response.status == 200 and not response.read()
+        finally:
+            client.close()
+            server.terminate()
+            assert server.wait(timeout=5) == 0
+
+with tempfile.TemporaryDirectory() as tmp:
+    staging = Path(tmp)/'source'
+    staging.mkdir()
+    dest = Path(tmp)/'isolated'
+    dest.mkdir()
+    files = {'index.html':b'home','large.zip':bytes(range(256))*16384}
+    for ext in 'htm css js txt ico png jpg jpeg gif webp svg woff woff2 ttf eot json xml pdf zip'.split():
+        files['example.'+ext] = b'fixture:'+ext.encode()
+    for name, body in files.items():
+        (staging/name).write_bytes(body)
+    binary = Path(tmp)/'packed'
+    subprocess.run([zircon,'pack',staging,'-o',binary],check=True)
+    binary = binary.rename(dest/'app')
+    shutil.rmtree(staging)
+    proc = subprocess.Popen([binary,'--port','auto','--keep-alive'],cwd=dest,env={'PATH':''},
+                            stdout=subprocess.PIPE,text=True)
+    try:
+        port = int(proc.stdout.readline().split()[1].rsplit(':',1)[1])
+        private = Path(proc.stdout.readline().split()[-1])
+        assert private.is_dir()
+        client = http.client.HTTPConnection('127.0.0.1',port,timeout=5)
+        for name,body in files.items():
+            client.request('GET','/'+name)
+            r = client.getresponse()
+            assert r.status==200 and r.read()==body
+        client.close()
+    finally:
+        proc.terminate()
+        assert proc.wait(timeout=6)==0
+    assert not private.exists()
+
+# Doctor and Pack must agree about a corrupt but newer compressed asset.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)/'public'
+    root.mkdir()
+    (root/'index.html').write_text('<title> </title><link href="main.css"><img srcset="one.png 1x, missing.png 2x">')
+    (root/'main.css').write_text('/* url(skip.png) */\n@import "theme.css";\na {background:url("missing.jpg")}\n')
+    (root/'theme.css').write_text('a { background:url(one.png) }')
+    (root/'one.png').write_bytes(b'\xff\xd8\xff')
+    (root/'unused.png').write_bytes(b'image')
+    sidecar = root/'theme.css.gz'
+    app = Path(tmp)/'app'
+    for bad in (b'not gzip', gzip.compress(b'wrong file'), gzip.compress(b'x')[:-3]):
+        sidecar.write_bytes(bad)
+        p = subprocess.run([zircon,'doctor',root,'--json'],capture_output=True)
+        assert p.returncode == 1
+        report = json.loads(p.stdout)
+        assert report['broken_links'] == 2 and report['valid_links'] == 4, report
+        assert 'Invalid gzip content: theme.css.gz' in report['errors']
+        assert 'Broken link in main.css:3: missing.jpg' in report['errors']
+        assert 'MIME mismatch: one.png looks like jpeg' in report['warnings']
+        assert 'Missing title: index.html' in report['warnings']
+        assert 'No static reference found, verify usage: unused.png' in report['warnings']
+        assert subprocess.run([zircon,'pack',root,'-o',app],capture_output=True).returncode != 0
+        assert not app.exists()
+    sidecar.unlink()
+    (root/'empty.txt').touch()
+    empty = root/'empty.txt.gz'
+    empty.touch()
+    p = subprocess.run([zircon,'doctor',root,'--json'],capture_output=True)
+    assert 'Invalid gzip content: empty.txt.gz' in json.loads(p.stdout)['errors']
+    assert subprocess.run([zircon,'pack',root,'-o',app],capture_output=True).returncode != 0
+    empty.write_bytes(gzip.compress(b''))
+    (root/'_headers').write_text('/*\n  X-Pack: verified\n')
+    redirects = root/'_redirects'
+    redirects.write_text('/old /old 301\n')
+    assert subprocess.run([zircon,'pack',root,'-o',app],capture_output=True).returncode != 0
+    redirects.write_text('/old /index.html 302\n')
+    subprocess.run([zircon,'pack',root,'-o',app],check=True)
+    shutil.rmtree(root)
+    proc = subprocess.Popen([app,'--port','auto'],stdout=subprocess.PIPE,text=True,env={'PATH':''})
+    try:
+        port = int(proc.stdout.readline().split()[1].rsplit(':',1)[1])
+        c = http.client.HTTPConnection('127.0.0.1',port,timeout=3)
+        c.request('GET','/old')
+        r = c.getresponse()
+        assert r.status == 302 and r.getheader('Location') == '/index.html'
+        r.read()
+        c.request('GET','/')
+        r = c.getresponse()
+        assert r.status == 200 and r.getheader('X-Pack') == 'verified'
+        r.read()
+        c.close()
+    finally:
+        proc.terminate()
+        assert proc.wait(timeout=6)==0

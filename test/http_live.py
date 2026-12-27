@@ -1,4 +1,5 @@
 """Exercise the real server on loopback with a private document root."""
+from contextlib import contextmanager
 import gzip
 import http.client
 import json
@@ -16,33 +17,92 @@ with tempfile.TemporaryDirectory() as directory:
     (root / "empty.txt").touch()
     (root / "index.html.gz").write_bytes(gzip.compress(data))
     (root / "link.txt").symlink_to(root / "index.html")
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    args = [os.getenv("ZIRCON_BIN", "bin/zircon"), "serve", "--port", str(port), "--root",
+    args = [os.getenv("ZIRCON_BIN", "bin/zircon"), "serve", "--port", "auto", "--root",
                                directory, "--keep-alive", "--json-log"]
     if os.getenv("ZIRCON_TEST_WORKERS"):
         args.extend(["--workers", "2"])
-    log = (root / "requests.log").open("w")
-    server = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=log)
-    client = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
-    try:
-        for _ in range(100):
-            try:
-                client.connect()
-                break
-            except ConnectionRefusedError:
-                assert server.poll() is None
-                time.sleep(.025)
 
-        def get(status, expected, path="/", method="GET", **headers):
-            client.request(method, path, headers=headers)
-            r = client.getresponse()
-            body = r.read()
-            assert r.status == status and body == expected, (path, headers, r.status, len(body))
-            return r.headers
+    @contextmanager
+    def running(*flags):
+        log = (root / "requests.log").open("w")
+        server = subprocess.Popen([*args, *flags], stdout=subprocess.PIPE, text=True, stderr=log)
+        line = server.stdout.readline()
+        assert line.startswith("Zircon "), (root / "requests.log").read_text()
+        port = int(line.split()[1].rsplit(":", 1)[1])
+        client = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+        try:
+            for _ in range(100):
+                try:
+                    client.connect()
+                    break
+                except ConnectionRefusedError:
+                    assert server.poll() is None
+                    time.sleep(.025)
 
+            def get(status, expected, path="/", method="GET", **headers):
+                client.request(method, path, headers=headers)
+                r = client.getresponse()
+                body = r.read()
+                assert r.status == status and body == expected, (path, headers, r.status, len(body))
+                return r.headers
+
+            yield client, get
+        finally:
+            client.close()
+            server.terminate()
+            result = server.wait(timeout=5)
+            log.close()
+            records = (root / "requests.log").read_text()
+            assert result == 0, records
+
+    (root / "about.html").write_bytes(b"about")
+    (root / "app.0123abcd.js").write_bytes(b"js")
+    (root / "style-deadbeef.css").write_bytes(b"css")
+    (root / "logo.png").write_bytes(b"png")
+    with running() as (_, get):
+        get(403, b"Forbidden", "/about")
+        get(404, b"Not Found", "/missing.js")
+        assert get(200, b"js", "/app.0123abcd.js")["Cache-Control"] == "no-cache"
+    with running("--clean-urls") as (_, get):
+        get(200, b"about", "/about?v=1")
+        get(404, b"Not Found", "/unknown")
+    with running("--spa") as (_, get):
+        get(200, data, "/about")
+        get(200, data, "/settings/")
+        get(404, b"Not Found", "/missing.js")
+    with running("--spa", "--clean-urls", "--immutable") as (client, get):
         first = get(200, data, "/?v=2")
+        assert first["Content-Type"] == "text/html"
+        assert first["Cache-Control"] == "no-cache"
+        assert first["X-Frame-Options"] == "DENY" and first["X-Content-Type-Options"] == "nosniff"
+        assert first["Content-Security-Policy"] and first["X-XSS-Protection"]
+        assert "Strict-Transport-Security" not in first
+        assert get(200, b"png", "/logo.png")["Content-Type"] == "image/png"
+        get(200, b"about", "/about")
+        get(200, data, "/settings/profile")
+        (root / "docs").mkdir()
+        get(200, data, "/docs/profile")
+        (root / "linked.html").symlink_to(root / "about.html")
+        get(404, b"Not Found", "/linked")
+        (root / "app.123abcd.js").write_bytes(b"short")
+        assert get(200, b"short", "/app.123abcd.js")["Cache-Control"] == "no-cache"
+        get(304, b"", "/settings/profile", **{"If-None-Match": first["ETag"]})
+        js = get(200, b"js", "/app.0123abcd.js")
+        assert js["Content-Type"] == "application/javascript"
+        assert js["Cache-Control"] == "public, max-age=31536000, immutable"
+        css = get(200, b"css", "/style-deadbeef.css")
+        assert css["Content-Type"] == "text/css" and css["Cache-Control"] == js["Cache-Control"]
+        assert get(416, b"", "/app.0123abcd.js", Range="bytes=99-")["Cache-Control"] == "no-store"
+        (root / "404.html").write_bytes(b"missing")
+        (root / "403.html").write_bytes(b"denied")
+        error = get(404, b"missing", "/missing.js")
+        assert error["Content-Type"] == "text/html" and error["Cache-Control"] == "no-store"
+        assert get(404, b"", "/missing.js", method="HEAD")["Content-Length"] == "7"
+        get(403, b"denied", "/../outside")
+        get(403, b"denied", "/file.php")
+        (root / "404.html").unlink()
+        (root / "404.html").symlink_to(root / "index.html")
+        get(404, b"Not Found", "/missing.js")
         connection = client.sock
         assert connection
         part = get(206, data[9:100001], Range="bytes=9-100000")
@@ -66,13 +126,6 @@ with tempfile.TemporaryDirectory() as directory:
         assert get(200, b"fixture", **{"Accept-Encoding": "br,gzip"})["Content-Encoding"] == "br"
         get(200, data, Connection="close")
         assert client.sock is None
-    finally:
-        client.close()
-        server.terminate()
-        result = server.wait(timeout=5)
-        log.close()
-        records = (root / "requests.log").read_text()
-        assert result == 0, records
-    responses = [json.loads(line) for line in records.splitlines() if line.startswith("{")]
+    responses = [json.loads(line) for line in (root / "requests.log").read_text().splitlines() if line.startswith("{")]
     assert {200, 206, 304, 404, 406, 416} <= {r["status"] for r in responses}
     assert all(r["duration_ms"] >= 0 for r in responses)

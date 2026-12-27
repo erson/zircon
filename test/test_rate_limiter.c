@@ -281,6 +281,24 @@ TEST(rate_limiter_concurrent_simulation) {
     return true;
 }
 
+TEST(rate_limiter_capacity) {
+    rate_limit_config_t config = {.requests_per_second = 1, .window_seconds = 60};
+    for (int expired = 0; expired <= 1; expired++) {
+        if (expired) config.window_seconds = 0;
+        rate_limiter_t *limiter = rate_limiter_create(&config);
+        ASSERT_TRUE(limiter != NULL);
+        for (unsigned i = 0; i < 10000; i++) {
+            char ip[46];
+            snprintf(ip, sizeof(ip), "2001:db8::%04x", i);
+            ASSERT_TRUE(rate_limiter_check(limiter, ip));
+        }
+        ASSERT_TRUE(rate_limiter_check(limiter, "2001:db8::ffff") == expired);
+        ASSERT_TRUE(rate_limiter_check(limiter, "2001:db8::1234") == expired);
+        rate_limiter_destroy(limiter);
+    }
+    return true;
+}
+
 /* Test runner */
 int main(void) {
     printf("Running Rate Limiter tests...\n\n");
@@ -309,6 +327,7 @@ int main(void) {
     RUN_TEST(rate_limiter_invalid_ip_formats);
     RUN_TEST(rate_limiter_config_edge_cases);
     RUN_TEST(rate_limiter_concurrent_simulation);
+    RUN_TEST(rate_limiter_capacity);
     
     printf("\nRate Limiter Tests Summary:\n");
     printf("Failed: %d\n", failed);

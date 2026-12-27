@@ -10,25 +10,49 @@ jobs:
   test:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: make strict && make test && make sanitize
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: make strict && make test && make sanitize && make completions
+      - run: python3 test/dashboard.py && python3 test/inspector.py && python3 test/backpressure.py
+      - if: matrix.os == 'ubuntu-24.04'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          pip install playwright
+          python -m playwright install chromium --with-deps
+          python test/browser.py
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libnghttp2-dev python3-h2
+          make tls
+          /usr/bin/python3 test/tls.py
       - if: runner.os == 'Linux'
         run: |
           make fuzz
           docker build -t zircon:test .
           docker run --rm --entrypoint /zircon zircon:test check --root /www
-          ./tools/deb.sh 0.0.0+ci.${{ github.run_number }}
+          version=0.0.0+ci.${GITHUB_RUN_NUMBER}
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then version=${GITHUB_REF_NAME#v}; fi
+          ./tools/deb.sh "$version"
+          dpkg-deb -x bin/zircon.deb "$RUNNER_TEMP/package"
+          "$RUNNER_TEMP/package/usr/bin/zircon" check --root "$RUNNER_TEMP/package/usr/share/zircon/www"
+          mv bin/zircon.deb "zircon-${version}-$(dpkg --print-architecture).deb"
       - run: |
-          tar czf zircon-$(uname -s)-$(uname -m).tar.gz bin/zircon www conf LICENSE README.md
+          version=${GITHUB_SHA:0:12}
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then version=${GITHUB_REF_NAME#v}; fi
+          tar czf "zircon-$version-$(uname -s)-$(uname -m).tar.gz" bin/zircon bin/zircon-tools bin/completions www conf LICENSE README.md docs tools/dashboard.py IMPLEMENTATION.md ROADMAP.md CONTRIBUTING.md pano/README.md test/README.md fuzz/README.md
       - uses: actions/upload-artifact@v4
         with:
           name: zircon-${{ matrix.os }}
           path: |
             zircon-*.tar.gz
-            bin/zircon.deb
+            zircon-*.deb
   release:
     if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
     needs: test
@@ -42,4 +66,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes ./*.tar.gz bin/zircon.deb
+        run: |
+          sha256sum ./*.tar.gz ./*.deb > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes ./*.tar.gz ./*.deb SHA256SUMS

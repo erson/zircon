@@ -3,6 +3,7 @@
 #if defined(ZIRCON_HAS_KQUEUE)
 
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 #include <unistd.h>
 #include <sys/event.h>
@@ -151,7 +152,7 @@ int event_loop_run_once(event_loop_t *loop, int timeout_ms) {
     }
     
     int n = kevent(loop->kq, NULL, 0, loop->events, loop->max_events, pts);
-    if (n < 0) return ZIRCON_ERROR;
+    if (n < 0) return errno == EINTR ? 0 : ZIRCON_ERROR;
     
     for (int i = 0; i < n; i++) {
         struct kevent *ev = &loop->events[i];

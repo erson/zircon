@@ -1,0 +1,4 @@
+b'\rZircon       0.0 req/s   p99   0.00 ms     0 \x1b[K'
+b'\rZircon       1.0 req/s   p99  12.25 ms     1 errors   CPU 0.0%   RSS 17.9 MiB\x1b[K'
+b'p\r\n'
+b'\rZircon   paused\x1b[K'

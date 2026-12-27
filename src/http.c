@@ -1,10 +1,12 @@
 #include "http.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 #include <strings.h>
 #include <time.h>
 #include <errno.h>
+#include <arpa/inet.h>
 
 #define HEURISTIC_READ_SIZE 16 // Max bytes to read for heuristic MIME detection
 
@@ -242,7 +244,7 @@ bool http_parse_request(const char *buffer, size_t length, http_request_t *req) 
     size_t path_len = (size_t)(end - space - 10);
     if (!path_len || path_len >= sizeof(req->path)) return false;
     for (size_t i = 0; i < path_len; i++)
-        if ((unsigned char)space[i + 1] <= ' ') return false;
+        if ((unsigned char)space[i + 1] <= ' ' || (unsigned char)space[i+1] >= 127) return false;
     char method[16];
     memcpy(method, buffer, space - buffer);
     method[space - buffer] = 0;
@@ -257,10 +259,86 @@ bool http_parse_request(const char *buffer, size_t length, http_request_t *req) 
         req->method = HTTP_HEAD;
     } else if (strcmp(method, "POST") == 0) {
         req->method = HTTP_POST;
+    } else if (!strcmp(method, "PUT")) {
+        req->method = HTTP_PUT;
+    } else if (!strcmp(method, "PATCH")) {
+        req->method = HTTP_PATCH;
+    } else if (!strcmp(method, "DELETE")) {
+        req->method = HTTP_DELETE;
+    } else if (!strcmp(method, "OPTIONS")) {
+        req->method = HTTP_OPTIONS;
     } else {
         req->method = HTTP_UNSUPPORTED;
         return false;
     }
 
     return true;
+}
+
+// Validate framing before routing. Scalar lookups alone cannot detect duplicates.
+bool http_validate_fields(const char *request, bool require_host, bool *keep_alive, char host[320], size_t *length) {
+    *length = 0;
+    const char *line = strstr(request, "\r\n");
+    bool length_seen = false;
+    host[0] = 0;
+    if (!line) return false;
+    while (true) {
+        line += 2;
+        const char *end = strstr(line, "\r\n");
+        if (!end) return false;
+        if (end == line) break;
+        size_t n = strspn(line, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'*+-.^_`|~");
+        if (!n || line[n] != ':') return false;
+        const char *value = line + n + 1;
+        value += strspn(value, " \t");
+        const char *tail = end;
+        while (tail > value && (tail[-1] == ' ' || tail[-1] == '\t')) tail--;
+        for (const char *p = value; p < tail; p++)
+            if (((unsigned char)*p < 32 && *p != '\t') || *p == 127) return false;
+        if (n == 4 && !strncasecmp(line, "Host", n)) {
+            size_t len = (size_t)(tail-value);
+            if (*host || !len || len >= 320) return false;
+            memcpy(host, value, len);
+            host[len] = 0;
+            char *port = NULL;
+            if (*host == '[') {
+                char *bracket = strchr(host, ']');
+                if (!bracket || (bracket[1] && bracket[1] != ':')) return false;
+                if (bracket[1]) port = bracket + 1;
+                *bracket = 0;
+                struct in6_addr addr;
+                if (inet_pton(AF_INET6, host + 1, &addr) != 1) return false;
+                *bracket = ']';
+            } else {
+                port = strchr(host, ':');
+                if (port) *port = 0;
+                if (!*host || host[strspn(host, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")])
+                    return false;
+            }
+            if (port) {
+                *port++ = 0;
+                if (!*port || strlen(port) > 5 || port[strspn(port, "0123456789")] || atoi(port) > 65535)
+                    return false;
+            }
+        } else if (n == 17 && !strncasecmp(line, "Transfer-Encoding", n)) {
+            return false;
+        } else if (n == 14 && !strncasecmp(line, "Content-Length", n)) {
+            if (length_seen || value == tail) return false;
+            for (; value < tail; value++) {
+                unsigned digit = (unsigned)(*value - '0');
+                if (digit > 9 || *length > (SIZE_MAX - digit) / 10) return false;
+                *length = *length * 10 + digit;
+            }
+            length_seen = true;
+        } else if (n == 10 && !strncasecmp(line, "Connection", n)) {
+            while (value < tail) {
+                value += strspn(value, " \t,");
+                size_t size = strcspn(value, ", \t\r\n");
+                if (size == 5 && !strncasecmp(value, "close", 5)) *keep_alive = false;
+                value += size;
+            }
+        }
+        line = end;
+    }
+    return *host || !require_host;
 }

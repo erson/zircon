@@ -1,0 +1,20 @@
+[Unit]
+Description=Zircon static site
+Requires=zircon.socket
+After=zircon.socket
+
+[Service]
+Type=exec
+DynamicUser=yes
+ExecStart=/usr/bin/zircon serve --config /etc/zircon/production.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+LimitNOFILE=8192
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+StandardOutput=journal
+StandardError=journal

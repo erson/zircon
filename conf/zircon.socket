@@ -1,0 +1,9 @@
+[Unit]
+Description=Zircon loopback listener
+
+[Socket]
+ListenStream=127.0.0.1:8000
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

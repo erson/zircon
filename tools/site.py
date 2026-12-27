@@ -1,0 +1,305 @@
+"""Offline commands for Zircon. No network access required."""
+import argparse
+import json
+import hashlib
+import gzip
+import re
+import os
+import subprocess
+import sys
+import zlib
+from html.parser import HTMLParser
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urljoin, urlsplit
+
+ASSETS = set("html htm css js txt ico png jpg jpeg gif webp svg woff woff2 ttf eot json xml pdf zip".split())
+TOOLS = Path(__file__).resolve().parent
+
+
+CONTROL_FILES = {'_headers', '_redirects'}
+SIGNATURES = {
+    b'\x89PNG\r\n\x1a\n': 'png', b'\xff\xd8\xff': 'jpeg',
+    b'GIF87a': 'gif', b'GIF89a': 'gif', b'%PDF-': 'pdf',
+    b'wOFF': 'woff', b'wOF2': 'woff2', b'PK\x03\x04': 'zip',
+}
+
+
+def gzip_matches(path, original):
+    """Stop at the first mismatch, including excess decompressed bytes."""
+    # gzip.GzipFile accepts a missing first member as an empty stream.
+    if not path.stat().st_size:
+        return False
+    try:
+        with gzip.open(path, 'rb') as encoded, original.open('rb') as source:
+            while chunk := source.read(65536):
+                if encoded.read(len(chunk)) != chunk:
+                    return False
+            return not encoded.read(1)
+    except (gzip.BadGzipFile, EOFError, zlib.error):
+        return False
+
+
+# Restrict CSS checks to literal URLs. Skip comments, escaped values and
+# generated content rather than guessing what a CSS preprocessor evaluates.
+CSS = re.compile(r'''/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|
+    (?:\burl\(\s*|@import\s+)
+    (?:"(?P<double>[^"\\]+)"|'(?P<single>[^'\\]+)'|(?P<bare>[^()\s'"\\]+)\s*\))''',
+    re.IGNORECASE | re.DOTALL | re.VERBOSE)
+
+
+def css_links(text):
+    line, start = 1, 0
+    for match in CSS.finditer(text):
+        line += text.count('\n', start, match.start())
+        start = match.start()
+        if match.lastgroup:
+            value = match[match.lastgroup]
+            if not value.startswith('#'):
+                yield line, value
+
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+        self.features = set()
+        self.base = None
+        self.in_title = False
+
+    def handle_data(self, data):
+        if self.in_title and data.strip():
+            self.features.add('title')
+
+    def handle_endtag(self, tag):
+        if tag == 'title':
+            self.in_title = False
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == 'html' and values.get('lang'):
+            self.features.add('lang')
+        if tag == 'meta' and values.get('name') == 'viewport' and values.get('content'):
+            self.features.add('viewport')
+        if tag == 'title':
+            self.in_title = True
+        if tag == 'link' and 'icon' in (values.get('rel') or '').split():
+            self.features.add('favicon')
+        for name, value in attrs:
+            if tag == 'base' and name == 'href' and self.base is None:
+                self.base = value
+            elif value and name == 'srcset' and 'data:' not in value.lower():
+                for item in value.split(','):
+                    if item.strip():
+                        self.urls.append((self.getpos()[0], item.split()[0]))
+            elif value and name in ('href', 'src', 'poster') and not value.startswith('#'):
+                self.urls.append((self.getpos()[0], value))
+
+
+def inventory(root):
+    files, errors = {}, []
+    def fail(error):
+        raise error
+    for folder, dirs, names in os.walk(root, onerror=fail):
+        for name in sorted(dirs + names):
+            path = Path(folder) / name
+            rel = path.relative_to(root).as_posix()
+            if path.is_symlink() or name.startswith('.') or '..' in name or '\\' in name:
+                errors.append(f'Hidden, unsafe or symbolic path: {rel}')
+                if name in dirs:
+                    dirs.remove(name)
+            elif name in names:
+                if not path.is_file():
+                    errors.append(f'Not a regular file: {rel}')
+                else:
+                    files[rel] = path
+    return files, errors
+
+
+def doctor(files, errors, args):
+    total = compressed = links = broken = 0
+    warnings, seen = [], {}
+    referenced = {'favicon.ico'}
+    dynamic = any(name.lower().endswith('.js') for name in files)
+    invalid_gzip = set()
+    for name, path in files.items():
+        if name.endswith('.gz') and name[:-3] in files and not gzip_matches(path, files[name[:-3]]):
+            errors.append(f'Invalid gzip content: {name}')
+            invalid_gzip.add(name)
+    if 'index.html' not in files:
+        errors.append('Missing index.html')
+    for name, path in sorted(files.items()):
+        suffix = path.suffix.lower()[1:]
+        size = path.stat().st_size
+        if suffix in ('gz', 'br') and name[:-3] in files:
+            if path.stat().st_mtime_ns < files[name[:-3]].stat().st_mtime_ns:
+                warnings.append(f'Stale compression: {name}')
+            continue
+        if name in CONTROL_FILES:
+            continue
+        total += size
+        if path.name.lower() in ('package.json', 'package-lock.json', 'zircon.conf') or suffix in ('key', 'pem', 'map', 'bak', 'sql'):
+            warnings.append(f'Review private or development file: {name}')
+        if suffix not in ASSETS:
+            warnings.append(f'Unsupported MIME extension: {name}')
+        if size:
+            h = hashlib.sha256()
+            with path.open('rb') as src:
+                for block in iter(lambda: src.read(131072), b''):
+                    h.update(block)
+            with path.open('rb') as header:
+                magic = header.read(12)
+            actual = next((ext for sig, ext in SIGNATURES.items() if magic.startswith(sig)), None)
+            if magic.startswith(b'RIFF') and magic[8:] == b'WEBP':
+                actual = 'webp'
+            if actual and actual != ('jpeg' if suffix == 'jpg' else suffix):
+                warnings.append(f'MIME mismatch: {name} looks like {actual}')
+            other = seen.setdefault(h.digest(), name)
+            if other != name:
+                warnings.append(f'Duplicate asset: {name} matches {other}')
+        if suffix in ('jpg', 'jpeg', 'webp', 'png', 'gif') and size > 1024 * 1024:
+            warnings.append(f'Large image (>1 MiB): {name}')
+        if suffix in ('js', 'css') and size > 256 * 1024:
+            warnings.append(f'Large bundle (>256 KiB): {name}')
+            if not re.search(r'[.-][0-9a-fA-F]{8,}\.', name):
+                warnings.append(f'Consider fingerprinting for immutable caching: {name}')
+        estimate = size
+        if suffix in ('html', 'htm', 'js', 'css', 'json', 'svg', 'txt', 'xml') and size >= 1024:
+            variants = [files[name+s] for s in ('.gz', '.br') if name+s in files and name+s not in invalid_gzip]
+            fresh = [v.stat().st_size for v in variants if v.stat().st_mtime_ns >= path.stat().st_mtime_ns]
+            if fresh:
+                estimate = min(size, *fresh)
+            else:
+                compressor = zlib.compressobj(wbits=31)
+                with path.open('rb') as src:
+                    count = sum(len(compressor.compress(b)) for b in iter(lambda: src.read(131072), b''))
+                estimate = min(size, count + len(compressor.flush()))
+                warnings.append(f'Missing fresh compression: {name}')
+        compressed += estimate
+        if suffix == 'css':
+            urls = css_links(path.read_text(encoding='utf-8', errors='replace'))
+            base_href = ''
+        elif suffix in ('html', 'htm'):
+            parser = Links()
+            parser.feed(path.read_text(encoding='utf-8', errors='replace'))
+            parser.close()
+            for feature in ('title', 'lang', 'viewport', 'favicon'):
+                if feature not in parser.features and not (feature == 'favicon' and 'favicon.ico' in files):
+                    warnings.append(f'Missing {feature}: {name}')
+            urls, base_href = parser.urls, parser.base or ''
+        else:
+            continue
+        for line, url in urls:
+            try:
+                base = urljoin('/'+name, base_href)
+                target = urlsplit(urljoin(base, url))
+            except ValueError:
+                errors.append(f'Invalid URL in {name}:{line}: {url}')
+                continue
+            if target.scheme or target.netloc:
+                continue
+            dest = target.path.lstrip('/') or 'index.html'
+            if not dest.isascii() or " " in dest or dest not in files or Path(dest).suffix.lower()[1:] not in ASSETS:
+                broken += 1
+                errors.append(f'Broken link in {name}:{line}: {url}')
+            else:
+                links += 1
+                referenced.add(dest)
+    if not dynamic:
+        for name in sorted(files.keys() - referenced):
+            if Path(name).suffix.lower() in ('.css', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.woff', '.woff2'):
+                warnings.append(f'No static reference found, verify usage: {name}')
+    if args.json:
+        print(json.dumps(dict(files=len(files), valid_links=links, broken_links=broken,
+                              bytes=total, estimated_compressed_bytes=compressed,
+                              errors=errors, warnings=warnings)))
+    else:
+        print(f'Zircon Doctor   {len(files)} files   {links} valid links   {broken} broken')
+        for warning in warnings:
+            print('!', warning)
+        for error in errors:
+            print('x', error, file=sys.stderr)
+        print(f'{total} bytes, estimated compressed {compressed} bytes, savings {total-compressed} bytes')
+    return int(bool(errors or (args.strict and warnings)))
+
+
+def pack(files, output):
+    if 'index.html' not in files:
+        raise ValueError('Missing index.html')
+    output = output.absolute()
+    if output.exists() or output.is_symlink():
+        raise ValueError(f'Output already exists: {output}')
+    with TemporaryDirectory(dir=output.parent) as tmp:
+        stage = Path(tmp)
+        with (stage/'data').open('wb') as blob, (stage/'assets.h').open('w') as table:
+            for name, path in sorted(files.items()):
+                base = name[:-3] if name.endswith(('.br', '.gz')) else name
+                if name not in CONTROL_FILES and (base not in files or Path(base).suffix.lower()[1:] not in ASSETS):
+                    raise ValueError(f'Unsupported asset: {name}')
+                if not name.isascii() or not name.isprintable() or len(os.fsencode(base)) > 254 or any(c in name for c in '?# \t\r\n'):
+                    raise ValueError(f'Unsupported URL path: {name}')
+                if name != base and path.stat().st_mtime_ns < files[base].stat().st_mtime_ns:
+                    raise ValueError(f'Stale compressed file: {name}')
+                if name.endswith('.gz') and not gzip_matches(path, files[base]):
+                    raise ValueError(f'Invalid gzip content: {name}')
+                offset = blob.tell()
+                compressor = zlib.compressobj()
+                length = 0
+                with path.open('rb') as src:
+                    for block in iter(lambda: src.read(131072), b''):
+                        length += len(block)
+                        blob.write(compressor.compress(block))
+                blob.write(compressor.flush())
+                encoded = ''.join(f'\\{b:03o}' for b in os.fsencode(name))
+                table.write(f'{{"{encoded}",{offset},{blob.tell()-offset},{length}}},\n')
+        binary = stage/'app'
+        subprocess.run(['cc', '-O2', str(TOOLS/'packed.c'), '-I.', str(TOOLS/'libzircon.a'),
+                        '-lpthread', '-lz', '-o', str(binary)], cwd=stage, check=True)
+        os.link(binary, output)
+    print(f'Packed {len(files)} files into {output}')
+
+
+def main():
+    parser = argparse.ArgumentParser(prog='zircon')
+    commands = parser.add_subparsers(dest='cmd', required=True)
+    for command in ('doctor', 'pack'):
+        sub = commands.add_parser(command)
+        sub.add_argument('root', type=Path)
+        if command == 'doctor':
+            sub.add_argument('--json', action='store_true')
+            sub.add_argument('--strict', action='store_true')
+        if command == 'pack':
+            sub.add_argument('-o', required=True, type=Path)
+    sys.path.insert(0, str(TOOLS))
+    import history
+    import benchmark
+    benchmark.register(commands)
+    history.register(commands)
+    args = parser.parse_args()
+    if args.cmd == 'bench':
+        return benchmark.run(args)
+    if args.cmd in ('snapshot', 'rollback'):
+        return history.run(args)
+    if not args.root.is_dir() or args.root.is_symlink():
+        raise ValueError('Expected a regular directory')
+    files, errors = inventory(args.root)
+    if args.cmd == 'doctor':
+        return doctor(files, errors, args)
+    elif not errors:
+        if CONTROL_FILES.intersection(files):
+            subprocess.run([TOOLS.parent/'zircon', 'check', '--root', args.root],
+                           stdout=subprocess.DEVNULL, check=True)
+        pack(files, args.o)
+    for error in errors:
+        print(error, file=sys.stderr)
+    return int(bool(errors))
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, KeyError, TypeError, EOFError, subprocess.CalledProcessError) as error:
+        if sys.argv[1:2] == ['doctor'] and '--json' in sys.argv:
+            print(json.dumps(dict(errors=[str(error)], warnings=[])))
+            sys.exit(2)
+        sys.exit(str(error))

@@ -64,7 +64,7 @@ TEST(http_parse_request_valid_post) {
 }
 
 TEST(http_parse_request_unsupported_method) {
-    const char *request = "PUT /upload HTTP/1.1\r\n\r\n";
+    const char *request = "UNKNOWN /upload HTTP/1.1\r\n\r\n";
     http_request_t req;
     
     bool result = http_parse_request(request, strlen(request), &req);

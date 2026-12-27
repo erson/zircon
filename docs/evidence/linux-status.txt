@@ -1,0 +1,21 @@
+clang PASS
+gcc PASS
+test PASS
+all PASS
+memory PASS
+completions PASS
+fish PASS
+sanitize PASS
+sanfeatures PASS
+tsbuild PASS
+tsan PASS
+uring PASS
+tls PASS
+h2 PASS
+deb PASS
+libc6 (>= 2.38)
+installed PASS
+units PASS
+dashboard PASS
+benchmark PASS
+comparison PASS

@@ -54,9 +54,14 @@ void connection_handler_accept(connection_handler_t *handler,
                                connection_close_cb close_cb,
                                void *close_cb_userdata);
 
+int connection_handler_wait(connection_handler_t *handler, int limit);
+
 /* Check and close idle connections. Call periodically (e.g., every second). */
 void connection_handler_check_timeouts(connection_handler_t *handler,
                                        event_loop_t *loop);
+
+bool connection_handler_drain(connection_handler_t *handler, event_loop_t *loop);
+unsigned connection_handler_busy(connection_handler_t *handler);
 
 /* Close all connections immediately (for graceful shutdown). */
 void connection_handler_close_all(connection_handler_t *handler,

@@ -1,5 +1,8 @@
 #include "server.h"
+#include "listener.h"
 #include "connection.h"
+#include "inspector.h"
+#include "control.h"
 #include "platform/compat.h"
 #include "platform/event_loop.h"
 #include "platform/sendfile.h"
@@ -22,7 +25,7 @@ struct server {
     connection_handler_t *conn_handler;
 };
 
-static server_t *g_server = NULL;
+static volatile sig_atomic_t stopping, reloading;
 
 static void get_timestamp(char *buffer, size_t size) {
     time_t now = time(NULL);
@@ -31,10 +34,8 @@ static void get_timestamp(char *buffer, size_t size) {
 }
 
 static void signal_handler(int sig) {
-    (void)sig;
-    if (g_server) {
-        g_server->running = false;
-    }
+    if (sig == SIGHUP) reloading = 1;
+    else stopping = 1;
 }
 
 /* ── Callbacks for connection_handler ─────────────────────────── */
@@ -55,11 +56,8 @@ server_t *server_create(const server_config_t *config) {
 
     server->config = *config;
 
-    unsigned int per_sec = (config->max_requests + 59) / 60;
-    if (per_sec == 0) per_sec = 1;
-
     rate_limit_config_t rate_config = {
-        .requests_per_second = per_sec,
+        .requests_per_second = config->max_requests,
         .burst_size = config->max_requests,
         .window_seconds = 60
     };
@@ -91,40 +89,9 @@ server_t *server_create(const server_config_t *config) {
         return NULL;
     }
 
-    server->sock_fd = socket(AF_INET, SOCK_STREAM, 0);
+    server->sock_fd = listen_tcp(&server->config);
     if (server->sock_fd < 0) {
-        event_loop_destroy(server->event_loop);
-        connection_handler_destroy(server->conn_handler);
-        rate_limiter_destroy(server->rate_limiter);
-        free(server);
-        return NULL;
-    }
-
-    zircon_set_reuseaddr(server->sock_fd);
-    zircon_set_reuseport(server->sock_fd);
-    zircon_set_nonblocking(server->sock_fd);
-
-    struct sockaddr_in addr = {
-        .sin_family = AF_INET,
-        .sin_port = htons(config->port),
-        .sin_addr.s_addr = inet_addr(config->bind_addr)
-    };
-
-    if (bind(server->sock_fd, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
-        close(server->sock_fd);
-        event_loop_destroy(server->event_loop);
-        connection_handler_destroy(server->conn_handler);
-        rate_limiter_destroy(server->rate_limiter);
-        free(server);
-        return NULL;
-    }
-
-    if (listen(server->sock_fd, SOMAXCONN) < 0) {
-        close(server->sock_fd);
-        event_loop_destroy(server->event_loop);
-        connection_handler_destroy(server->conn_handler);
-        rate_limiter_destroy(server->rate_limiter);
-        free(server);
+        server_destroy(server);
         return NULL;
     }
 
@@ -144,7 +111,6 @@ void server_destroy(server_t *server) {
     if (server->event_loop) event_loop_destroy(server->event_loop);
     if (server->rate_limiter) rate_limiter_destroy(server->rate_limiter);
 
-    if (g_server == server) g_server = NULL;
 
     free(server);
 }
@@ -165,7 +131,7 @@ static void on_accept(event_loop_t *loop, socket_t fd,
     (void)events;
     (void)fd;
 
-    struct sockaddr_in client_addr;
+    struct sockaddr_storage client_addr;
     socklen_t client_len = sizeof(client_addr);
 
     socket_t client_fd = accept(server->sock_fd, (struct sockaddr*)&client_addr, &client_len);
@@ -176,14 +142,35 @@ static void on_accept(event_loop_t *loop, socket_t fd,
         return;
     }
 
-    char client_ip[INET_ADDRSTRLEN];
-    inet_ntop(AF_INET, &client_addr.sin_addr, client_ip, sizeof(client_ip));
+    char client_ip[INET6_ADDRSTRLEN];
+    if (!peer_address(&client_addr, client_ip)) { close(client_fd); return; }
 
     connection_handler_accept(server->conn_handler, loop, client_fd,
                               client_ip, on_conn_closed, NULL);
 }
 
 /* ── Event Loop ───────────────────────────────────────────────── */
+
+bool refresh_config(const server_config_t *cfg, server_config_t *next) {
+    if (!cfg->refresh || !cfg->refresh(next) || cfg->automatic_port != next->automatic_port ||
+        (next->port && next->port != cfg->port) ||
+        strcmp(next->bind_addr, cfg->bind_addr) || next->minimum != cfg->minimum ||
+        next->maximum != cfg->maximum || (!*next->cert != !*cfg->cert) ||
+        (next->live && strcmp(next->root_dir, cfg->root_dir))) return false;
+    next->port = cfg->port;
+    return true;
+}
+
+static void on_control(event_loop_t *loop, socket_t fd, event_flags_t events, void *data) {
+    (void)loop;
+    (void)fd;
+    (void)events;
+    control_t *c = data;
+    if (c->reply.sun_path[0]) {
+        control_t other = {.fd = c->fd};
+        if (control_receive(&other)) control_result(&other, false);
+    } else if (control_receive(c)) reloading = 1;
+}
 
 bool server_run(server_t *server) {
     char ts[32];
@@ -192,7 +179,8 @@ bool server_run(server_t *server) {
     if (!server || server->sock_fd < 0) return false;
 
     server->running = true;
-    g_server = server;
+    stopping = reloading = 0;
+    signal(SIGHUP, signal_handler);
 
     signal(SIGINT, signal_handler);
     signal(SIGTERM, signal_handler);
@@ -201,27 +189,70 @@ bool server_run(server_t *server) {
     if (event_loop_add(server->event_loop, server->sock_fd, EVENT_READ, on_accept, server) < 0)
         return false;
 
-    printf("[%s] Server running on http://%s:%d (event-driven, %s)\n",
-           ts, server->config.bind_addr, server->config.port,
-           event_loop_backend_name(event_loop_get_backend(server->event_loop)));
-    printf("[%s] Using %s for file transfers\n", ts, platform_sendfile_method());
-    printf("[%s] Keep-Alive: %s, Timeout: %us, Max Request: %u bytes\n",
-           ts,
-           server->config.keep_alive ? "enabled" : "disabled",
-           server->config.connection_timeout,
-           server->config.max_request_size);
-
-    while (server->running) {
-        int result = event_loop_run_once(server->event_loop, 1000);
-        if (result < 0) {
-            get_timestamp(ts, sizeof(ts));
-            printf("[%s] Event loop error\n", ts);
+    control_t control;
+    control_open(&control);
+    if (control.fd >= 0 && event_loop_add(server->event_loop, control.fd, EVENT_READ,
+                                           on_control, &control) < 0) {
+        fprintf(stderr, "Cannot watch local reload socket, use SIGHUP\n");
+        control_close(&control);
+    }
+    announce(&server->config, 1);
+    connection_handler_t *old = NULL;
+    struct timespec retired = {0};
+    bool success = true;
+    while (server->running && !stopping) {
+        if (server->config.inspect && inspector_input()) break;
+        if (reloading && !old) {
+            reloading = 0;
+            server_config_t next;
+            connection_handler_t *fresh = NULL;
+            if (refresh_config(&server->config, &next))
+                fresh = connection_handler_create(&next, server->rate_limiter);
+            if (fresh) {
+                clock_gettime(CLOCK_MONOTONIC, &retired);
+                old = server->conn_handler;
+                connection_handler_drain(old, server->event_loop);
+                server->conn_handler = fresh;
+                next.port = server->config.port;
+                server->config = next;
+                fprintf(stderr, "Configuration reloaded\n");
+            } else fprintf(stderr, "Reload rejected, keeping previous configuration\n");
+            control_result(&control, fresh != NULL);
+        }
+        int wait = connection_handler_wait(server->conn_handler, server->config.inspect ? 100 : 1000);
+        if (event_loop_run_once(server->event_loop, connection_handler_wait(old, wait)) < 0) {
+            fprintf(stderr, "Event loop failed\n");
+            success = false;
             break;
         }
-
         connection_handler_check_timeouts(server->conn_handler, server->event_loop);
+        if (old) {
+            connection_handler_check_timeouts(old, server->event_loop);
+            struct timespec current;
+            clock_gettime(CLOCK_MONOTONIC, &current);
+            if (current.tv_sec - retired.tv_sec >= 6) connection_handler_close_all(old, server->event_loop);
+            if (!connection_handler_busy(old)) {
+                connection_handler_destroy(old);
+                old = NULL;
+            }
+        }
     }
-
+    if (control.fd >= 0) event_loop_remove(server->event_loop, control.fd);
+    control_close(&control);
+    event_loop_remove(server->event_loop, server->sock_fd);
+    connection_handler_drain(server->conn_handler, server->event_loop);
+    struct timespec start, now;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    while (connection_handler_busy(server->conn_handler) || connection_handler_busy(old)) {
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (now.tv_sec - start.tv_sec >= 6 || event_loop_run_once(server->event_loop, 10) < 0) break;
+        connection_handler_check_timeouts(server->conn_handler, server->event_loop);
+        connection_handler_check_timeouts(old, server->event_loop);
+    }
+    if (old) {
+        connection_handler_close_all(old, server->event_loop);
+        connection_handler_destroy(old);
+    }
     get_timestamp(ts, sizeof(ts));
     printf("\n[%s] Graceful shutdown initiated...\n", ts);
 
@@ -229,5 +260,5 @@ bool server_run(server_t *server) {
 
     printf("[%s] All connections closed\n", ts);
 
-    return true;
+    return success;
 }

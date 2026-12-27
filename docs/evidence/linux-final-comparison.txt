@@ -1,0 +1,22 @@
+/usr/bin/python3
+/tmp/zircon.nqGMJkjS/deps/usr/sbin/nginx
+/tmp/zircon.nqGMJkjS/deps/usr/bin/caddy
+/usr/bin/curl
+Linux 6.12.121+deb13-amd64 x86_64
+Isolated source copy
+cc (Debian 14.2.0-19) 14.2.0
+nginx version: nginx/1.26.3
+2.6.2
+Python 3.13.5
+bin/zircon --port 18761 --root /tmp/zircon.nqGMJkjS/tmp.yd9V97npiL --keep-alive
+{"requests": 2000, "errors": 0, "rps": 1585.6061589077347}
+{"requests": 2000, "errors": 0, "rps": 1570.1893313085905}
+{"requests": 2000, "errors": 0, "rps": 1748.9000884575357}
+nginx -e stderr -p /tmp/zircon.nqGMJkjS/tmp.yd9V97npiL/ -c /tmp/zircon.nqGMJkjS/tmp.yd9V97npiL/nginx.conf
+{"requests": 2000, "errors": 0, "rps": 1624.3885713021896}
+{"requests": 2000, "errors": 0, "rps": 1693.4192474872327}
+{"requests": 2000, "errors": 0, "rps": 1641.773263049304}
+caddy file-server --listen 127.0.0.1:18763 --root /tmp/zircon.nqGMJkjS/tmp.yd9V97npiL
+{"requests": 2000, "errors": 0, "rps": 1449.5808479496143}
+{"requests": 2000, "errors": 0, "rps": 1576.3590632132439}
+{"requests": 2000, "errors": 0, "rps": 1453.3300753519331}

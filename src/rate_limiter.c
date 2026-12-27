@@ -8,24 +8,17 @@
 
 /* Client tracking structure */
 typedef struct {
-    char ip[16];
+    char ip[46];
     size_t count;
     time_t window_start;
-    bool blocked;
 } client_track_t;
-
-/* Comparison function for client IPs used in bsearch/qsort */
-static int compare_client_ip(const void *a, const void *b) {
-    const client_track_t *ca = a;
-    const client_track_t *cb = b;
-    return strcmp(ca->ip, cb->ip);
-}
 
 /* Rate limiter context */
 struct rate_limiter {
     rate_limit_config_t config;
     client_track_t *clients;
     size_t client_count;
+    time_t last_sweep;
     pthread_mutex_t lock;
 };
 
@@ -55,36 +48,34 @@ rate_limiter_t *rate_limiter_create(const rate_limit_config_t *config) {
     return limiter;
 }
 
-/* Find or create client entry */
-static client_track_t *get_client(rate_limiter_t *limiter, const char *ip) {
-    /* Look for existing client using binary search */
-    client_track_t key = {0};
-    strncpy(key.ip, ip, sizeof(key.ip) - 1);
-    client_track_t *client = bsearch(&key, limiter->clients,
-                                     limiter->client_count,
-                                     sizeof(client_track_t),
-                                     compare_client_ip);
-    if (client) {
-        return client;
+/* Caller holds the lock. Keep entries sorted and only move the suffix. */
+static client_track_t *get_client(rate_limiter_t *limiter, const char *ip, time_t now) {
+    client_track_t *entries = limiter->clients;
+    size_t count = limiter->client_count;
+    if (count == MAX_CLIENTS && now != limiter->last_sweep) {
+        size_t kept = 0;
+        for (size_t i = 0; i < count; i++) {
+            if (now - entries[i].window_start < limiter->config.window_seconds)
+                entries[kept++] = entries[i];
+        }
+        limiter->last_sweep = now;
+        limiter->client_count = count = kept;
     }
 
-    /* Add new client if space available */
-    if (limiter->client_count < MAX_CLIENTS) {
-        client = &limiter->clients[limiter->client_count++];
-        memset(client, 0, sizeof(*client));
-        strncpy(client->ip, ip, sizeof(client->ip) - 1);
-        client->window_start = time(NULL);
-
-        /* Keep clients sorted for efficient lookup */
-        qsort(limiter->clients, limiter->client_count,
-              sizeof(client_track_t), compare_client_ip);
-
-        /* Find and return the newly added client */
-        return bsearch(&key, limiter->clients, limiter->client_count,
-                       sizeof(client_track_t), compare_client_ip);
+    size_t lo = 0, hi = count;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int order = strcmp(ip, entries[mid].ip);
+        if (!order) return &entries[mid];
+        if (order < 0) hi = mid;
+        else lo = mid + 1;
     }
-
-    return NULL;
+    if (count == MAX_CLIENTS || strlen(ip) >= sizeof(entries[0].ip)) return NULL;
+    memmove(entries + lo + 1, entries + lo, (count - lo) * sizeof(*entries));
+    entries[lo] = (client_track_t){.window_start = now};
+    strcpy(entries[lo].ip, ip);
+    limiter->client_count++;
+    return &entries[lo];
 }
 
 /* Check if request should be allowed */
@@ -94,26 +85,12 @@ bool rate_limiter_check(rate_limiter_t *limiter, const char *ip) {
 
     if (!limiter || !ip || ip[0] == '\0') return false;
 
+    if (!strcmp(ip, "127.0.0.1") || !strcmp(ip, "::1")) return true;
     pthread_mutex_lock(&limiter->lock);
-    client_track_t *client = get_client(limiter, ip);
+    client_track_t *client = get_client(limiter, ip, now);
     if (!client) {
         pthread_mutex_unlock(&limiter->lock);
         return false;
-    }
-
-    /* Check if client is blocked, but allow localhost (127.0.0.1) for testing */
-    if (client->blocked && strcmp(ip, "127.0.0.1") != 0) {
-        /* Check if block period has expired (10 second timeout) 
-         * This allows clients to resume normal access after a short penalty period
-         */
-        if (now - client->window_start >= 10) {
-            client->blocked = false;
-            client->count = 0;
-            client->window_start = now;
-        } else {
-            pthread_mutex_unlock(&limiter->lock);
-            return false;
-        }
     }
 
     /* Reset window if needed */
@@ -122,15 +99,8 @@ bool rate_limiter_check(rate_limiter_t *limiter, const char *ip) {
         client->window_start = now;
     }
 
-    /* Allow localhost unconditionally, without tracking */
-    if (strcmp(ip, "127.0.0.1") == 0) {
-        pthread_mutex_unlock(&limiter->lock);
-        return true;
-    }
-    /* Check rate limit for other IPs */
-    else if (client->count >= limiter->config.requests_per_second) {
+    if (client->count >= limiter->config.requests_per_second) {
         allowed = false;
-        client->blocked = true;
         log_write(LOG_WARN, "Rate limit exceeded for IP: %s", ip);
     } else {
         client->count++;

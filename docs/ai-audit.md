@@ -1,12 +1,17 @@
-# AI-assisted development audit
+# Reviewing AI-assisted changes
 
-This is a placeholder for the detailed audit document planned in the hardening
-roadmap.
+Zircon is an experimental C server. This checklist records review targets.
+An independent production security audit is still outstanding.
 
-Zircon is developed as an AI-assisted C systems-programming experiment. Code
-produced with AI assistance should be treated as suspicious until it is tested,
-reviewed, fuzzed where practical, and documented with precise limitations.
+- Trace new CLI options through defaults, config parsing, overrides, `check`
+  and both server modes. Check invalid values in `test/test_config.py`.
+- In `src/connection.c`, check root-relative file lookup, descriptor ownership,
+  error cleanup and keep-alive reset. Test HEAD and GET on the same socket.
+- Check that the selected file, MIME type, validators, ranges and cache policy
+  agree after routing and compression. Include missing files and symlinks.
+- Run `make strict`, `make test` and `make sanitize`. For parser changes, also
+  run `make fuzz`. Record the platform and any skipped checks.
+- Review platform-specific event and sendfile paths on the target OS before
+  making portability claims.
 
-Areas to audit include HTTP parsing, path normalization, keep-alive state
-transitions, timeout behavior, sendfile fallback behavior, rate limiting under
-concurrency, portability, and documentation claims.
+See the [threat model](threat-model.md) and [test guide](../test/README.md).

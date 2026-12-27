@@ -5,8 +5,22 @@ All notable changes to the Zircon project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Added an MIT license file.
-- Added placeholder documentation for threat modeling, AI-assisted audit notes, benchmarks, and fuzzing.
+- Acknowledged local reload by launch directory or explicit PID.
+- Bounded mock requests for POST, PUT, PATCH and DELETE.
+- CSS, srcset, binary signature and gzip checks in Doctor, and packed root rules.
+- Development previews with live CSS, optional browser launch, QR output, inspection, mock fixtures and port auto.
+- IPv6, inherited sockets, host routing, CORS, root rules, operational endpoints and generation reload.
+- Optional OpenSSL/nghttp2 build, experimental adaptive workers and per-connection shaping.
+- Content-addressed snapshots, rollback, verified loopback benchmarks and JSON Doctor reports.
+- Bounded Pack streaming, cache revalidation, shell completions and systemd examples.
+- Pano editor, local snapshot publishing, Doctor, standalone Pack and network simulation.
+- MIT license, benchmark instructions and fuzzing notes.
+- Optional clean URLs, SPA routes, fingerprinted JS/CSS caching and custom error pages.
+- Live tests for routing precedence, response headers, error bodies and configuration.
+
+### Removed
+- Superseded shell smoke tests, a suite targeting removed C modules and duplicate test guides.
+- Process-wide cleanup from the test runner. Each HTTP fixture stops its own server.
 
 ### Changed
 - Repositioned project documentation around experimental, AI-assisted HTTP/1.1 static serving.
@@ -14,6 +28,9 @@ All notable changes to the Zircon project will be documented in this file.
 - Updated contribution guidance to require precise claims and tests for security-sensitive changes.
 
 ### Fixed
+- Reclaim expired addresses when the IP limit table fills.
+- Apply TCP_NODELAY to persistent clients in single-loop mode.
+- Compare subsecond timestamps before serving compressed variants.
 - Updated integration test expectations so HTTP-only responses do not require HSTS by default.
 
 ## [1.1.0] - 2025-03-30

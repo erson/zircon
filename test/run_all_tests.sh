@@ -16,7 +16,7 @@ NC='\033[0m' # No Color
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$TEST_DIR")"
 BUILD_DIR="$PROJECT_ROOT/obj"
-LOG_DIR="/tmp/zircon_test_logs"
+LOG_DIR="$PROJECT_ROOT/artifacts/test-logs"
 
 # Test statistics
 TOTAL_TESTS=0
@@ -120,6 +120,14 @@ build_tests() {
             $PROJECT_ROOT/src/security_headers.c \
             $PROJECT_ROOT/src/rate_limiter.c \
             $PROJECT_ROOT/src/logger.c \
+            $PROJECT_ROOT/src/live.c \
+            $PROJECT_ROOT/src/metrics.c \
+            $PROJECT_ROOT/src/cors.c \
+            $PROJECT_ROOT/src/control.c \
+            $PROJECT_ROOT/src/inspector.c \
+            $PROJECT_ROOT/src/asset.c \
+            $PROJECT_ROOT/src/rules.c \
+            $PROJECT_ROOT/src/listener.c \
             $PROJECT_ROOT/src/server_async.c \
             $PROJECT_ROOT/src/platform/detect.c \
             $PROJECT_ROOT/src/platform/event_epoll.c \
@@ -162,17 +170,7 @@ run_unit_tests() {
 run_security_tests() {
     print_header "Security Tests"
 
-    # test_security_comprehensive removed — tested deleted security.c module
-    
-    # Original security shell script
-    if [ -f "$TEST_DIR/test_security.sh" ]; then
-        run_test "security_shell_script" "cd $PROJECT_ROOT && bash $TEST_DIR/test_security.sh"
-    fi
-    
-    # Enhanced security script skipped — references old project name 'misewe'
-    # if [ -f "$PROJECT_ROOT/test_security.sh" ]; then
-    #     run_test "security_enhanced" "cd $PROJECT_ROOT && bash $PROJECT_ROOT/test_security.sh"
-    # fi
+    run_test http_security "python3 test/http_live.py"
 }
 
 # Function to run performance tests
@@ -189,31 +187,12 @@ run_performance_tests() {
 run_integration_tests() {
     print_header "Integration Tests"
     
+    run_test site_tools "python3 test/test_site.py"
+    run_test features "python3 test/features.py"
+    run_test reload "python3 test/reload.py"
+    run_test history "python3 test/history.py"
     run_test http_live "python3 test/http_live.py"
-    # Legacy test_suite.c references removed security modules and is intentionally
-    # skipped until it is rewritten against the current API.
-    print_status "SKIP" "legacy integration test_suite.c is stale"
-    SKIPPED_TESTS=$((SKIPPED_TESTS + 1))
-    
-    # Shell script integration tests
-    local shell_tests=(
-        "test-improved.sh"
-        "test-sequence-fixed.sh"
-    )
-    print_status "SKIP" "legacy test/run_tests.sh expects an already-running external server"
-    SKIPPED_TESTS=$((SKIPPED_TESTS + 1))
-    
-    for script in "${shell_tests[@]}"; do
-        local script_path="$PROJECT_ROOT/$script"
-        if [ -f "$script_path" ]; then
-            run_test "integration_${script%.*}" "cd $PROJECT_ROOT && timeout 60 bash $script_path"
-        else
-            script_path="$TEST_DIR/$script"
-            if [ -f "$script_path" ]; then
-                run_test "integration_${script%.*}" "cd $PROJECT_ROOT && timeout 60 bash $script_path"
-            fi
-        fi
-    done
+    run_test http_workers "ZIRCON_TEST_WORKERS=1 python3 test/http_live.py"
 }
 
 # Function to run memory tests with valgrind
@@ -301,13 +280,8 @@ generate_report() {
 cleanup() {
     print_header "Cleanup"
     
-    # Stop any running test servers
-    pkill -f "zircon" 2>/dev/null || true
-    
-    # Clean up temporary files
-    rm -f /tmp/test_*.log
-    rm -f /tmp/test_zircon*.log
-    
+    rm -f "$BUILD_DIR"/test_*
+    rm -rf "$LOG_DIR"
     print_status "INFO" "Cleanup completed"
 }
 
@@ -325,7 +299,6 @@ main() {
     
     # Run test suites
     run_unit_tests
-    run_security_tests
     run_performance_tests
     run_integration_tests
     run_memory_tests
@@ -333,8 +306,6 @@ main() {
     # Generate report
     generate_report
     
-    # Cleanup
-    cleanup
     
     # Final summary
     print_header "Final Summary"

@@ -1,0 +1,403 @@
+/tmp/zircon.nqGMJkjS/deps/usr/bin/ab
+/tmp/zircon.nqGMJkjS/deps/usr/sbin/nginx
+/tmp/zircon.nqGMJkjS/deps/usr/bin/caddy
+/usr/bin/curl
+Linux 6.12.121+deb13-amd64 x86_64
+Isolated source copy
+cc (Debian 14.2.0-19) 14.2.0
+nginx version: nginx/1.26.3
+2.6.2
+This is ApacheBench, Version 2.3
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://web.archive.org/web/20000304112933/http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+bin/zircon --port 18761 --root /tmp/zircon.nqGMJkjS/tmp.XYL9VM17Xy --keep-alive
+ab -n 10000 -c 8 http://127.0.0.1:18761/file.txt
+This is ApacheBench, Version 2.3
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://web.archive.org/web/20000304112933/http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient).....done
+
+
+Server Software:        
+Server Hostname:        127.0.0.1
+Server Port:            18761
+
+Document Path:          /file.txt
+Document Length:        16384 bytes
+
+Concurrency Level:      8
+Time taken for tests:   0.211 seconds
+Complete requests:      10000
+Failed requests:        0
+Total transferred:      168730000 bytes
+HTML transferred:       163840000 bytes
+Requests per second:    47440.81 [#/sec] (mean)
+Time per request:       0.169 [ms] (mean)
+Time per request:       0.021 [ms] (mean, across all concurrent requests)
+Transfer rate:          781707.73 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.0      0       0
+Processing:     0    0   0.0      0       0
+Waiting:        0    0   0.0      0       0
+Total:          0    0   0.0      0       0
+
+Percentage of the requests served within a certain time (ms)
+  50%      0
+  66%      0
+  75%      0
+  80%      0
+  90%      0
+  95%      0
+  98%      0
+  99%      0
+ 100%      0 (longest request)
+ab -n 10000 -c 8 http://127.0.0.1:18761/file.txt
+This is ApacheBench, Version 2.3
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://web.archive.org/web/20000304112933/http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient).....done
+
+
+Server Software:        
+Server Hostname:        127.0.0.1
+Server Port:            18761
+
+Document Path:          /file.txt
+Document Length:        16384 bytes
+
+Concurrency Level:      8
+Time taken for tests:   0.212 seconds
+Complete requests:      10000
+Failed requests:        0
+Total transferred:      168730000 bytes
+HTML transferred:       163840000 bytes
+Requests per second:    47258.09 [#/sec] (mean)
+Time per request:       0.169 [ms] (mean)
+Time per request:       0.021 [ms] (mean, across all concurrent requests)
+Transfer rate:          778696.96 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.0      0       0
+Processing:     0    0   0.0      0       0
+Waiting:        0    0   0.0      0       0
+Total:          0    0   0.0      0       0
+
+Percentage of the requests served within a certain time (ms)
+  50%      0
+  66%      0
+  75%      0
+  80%      0
+  90%      0
+  95%      0
+  98%      0
+  99%      0
+ 100%      0 (longest request)
+ab -n 10000 -c 8 http://127.0.0.1:18761/file.txt
+This is ApacheBench, Version 2.3
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://web.archive.org/web/20000304112933/http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient).....done
+
+
+Server Software:        
+Server Hostname:        127.0.0.1
+Server Port:            18761
+
+Document Path:          /file.txt
+Document Length:        16384 bytes
+
+Concurrency Level:      8
+Time taken for tests:   0.223 seconds
+Complete requests:      10000
+Failed requests:        0
+Total transferred:      168730000 bytes
+HTML transferred:       163840000 bytes
+Requests per second:    44896.80 [#/sec] (mean)
+Time per request:       0.178 [ms] (mean)
+Time per request:       0.022 [ms] (mean, across all concurrent requests)
+Transfer rate:          739788.85 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.0      0       0
+Processing:     0    0   0.0      0       0
+Waiting:        0    0   0.0      0       0
+Total:          0    0   0.0      0       0
+
+Percentage of the requests served within a certain time (ms)
+  50%      0
+  66%      0
+  75%      0
+  80%      0
+  90%      0
+  95%      0
+  98%      0
+  99%      0
+ 100%      0 (longest request)
+nginx -e stderr -p /tmp/zircon.nqGMJkjS/tmp.XYL9VM17Xy/ -c /tmp/zircon.nqGMJkjS/tmp.XYL9VM17Xy/nginx.conf
+ab -n 10000 -c 8 http://127.0.0.1:18762/file.txt
+This is ApacheBench, Version 2.3
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://web.archive.org/web/20000304112933/http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient).....done
+
+
+Server Software:        nginx/1.26.3
+Server Hostname:        127.0.0.1
+Server Port:            18762
+
+Document Path:          /file.txt
+Document Length:        16384 bytes
+
+Concurrency Level:      8
+Time taken for tests:   0.213 seconds
+Complete requests:      10000
+Failed requests:        0
+Total transferred:      166210000 bytes
+HTML transferred:       163840000 bytes
+Requests per second:    46971.07 [#/sec] (mean)
+Time per request:       0.170 [ms] (mean)
+Time per request:       0.021 [ms] (mean, across all concurrent requests)
+Transfer rate:          762408.36 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.0      0       0
+Processing:     0    0   0.0      0       0
+Waiting:        0    0   0.0      0       0
+Total:          0    0   0.0      0       0
+
+Percentage of the requests served within a certain time (ms)
+  50%      0
+  66%      0
+  75%      0
+  80%      0
+  90%      0
+  95%      0
+  98%      0
+  99%      0
+ 100%      0 (longest request)
+ab -n 10000 -c 8 http://127.0.0.1:18762/file.txt
+This is ApacheBench, Version 2.3
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://web.archive.org/web/20000304112933/http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient).....done
+
+
+Server Software:        nginx/1.26.3
+Server Hostname:        127.0.0.1
+Server Port:            18762
+
+Document Path:          /file.txt
+Document Length:        16384 bytes
+
+Concurrency Level:      8
+Time taken for tests:   0.222 seconds
+Complete requests:      10000
+Failed requests:        0
+Total transferred:      166210000 bytes
+HTML transferred:       163840000 bytes
+Requests per second:    45102.34 [#/sec] (mean)
+Time per request:       0.177 [ms] (mean)
+Time per request:       0.022 [ms] (mean, across all concurrent requests)
+Transfer rate:          732076.12 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.0      0       0
+Processing:     0    0   0.0      0       0
+Waiting:        0    0   0.0      0       0
+Total:          0    0   0.0      0       0
+
+Percentage of the requests served within a certain time (ms)
+  50%      0
+  66%      0
+  75%      0
+  80%      0
+  90%      0
+  95%      0
+  98%      0
+  99%      0
+ 100%      0 (longest request)
+ab -n 10000 -c 8 http://127.0.0.1:18762/file.txt
+This is ApacheBench, Version 2.3
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://web.archive.org/web/20000304112933/http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient).....done
+
+
+Server Software:        nginx/1.26.3
+Server Hostname:        127.0.0.1
+Server Port:            18762
+
+Document Path:          /file.txt
+Document Length:        16384 bytes
+
+Concurrency Level:      8
+Time taken for tests:   0.245 seconds
+Complete requests:      10000
+Failed requests:        0
+Total transferred:      166210000 bytes
+HTML transferred:       163840000 bytes
+Requests per second:    40769.73 [#/sec] (mean)
+Time per request:       0.196 [ms] (mean)
+Time per request:       0.025 [ms] (mean, across all concurrent requests)
+Transfer rate:          661751.68 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.0      0       0
+Processing:     0    0   0.1      0       0
+Waiting:        0    0   0.0      0       0
+Total:          0    0   0.1      0       1
+
+Percentage of the requests served within a certain time (ms)
+  50%      0
+  66%      0
+  75%      0
+  80%      0
+  90%      0
+  95%      0
+  98%      0
+  99%      0
+ 100%      1 (longest request)
+caddy file-server --listen 127.0.0.1:18763 --root /tmp/zircon.nqGMJkjS/tmp.XYL9VM17Xy
+ab -n 10000 -c 8 http://127.0.0.1:18763/file.txt
+This is ApacheBench, Version 2.3
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://web.archive.org/web/20000304112933/http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient).....done
+
+
+Server Software:        Caddy
+Server Hostname:        127.0.0.1
+Server Port:            18763
+
+Document Path:          /file.txt
+Document Length:        16384 bytes
+
+Concurrency Level:      8
+Time taken for tests:   0.425 seconds
+Complete requests:      10000
+Failed requests:        0
+Total transferred:      166060000 bytes
+HTML transferred:       163840000 bytes
+Requests per second:    23537.44 [#/sec] (mean)
+Time per request:       0.340 [ms] (mean)
+Time per request:       0.042 [ms] (mean, across all concurrent requests)
+Transfer rate:          381701.92 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.0      0       1
+Processing:     0    0   0.1      0       1
+Waiting:        0    0   0.1      0       1
+Total:          0    0   0.1      0       1
+
+Percentage of the requests served within a certain time (ms)
+  50%      0
+  66%      0
+  75%      0
+  80%      0
+  90%      0
+  95%      0
+  98%      1
+  99%      1
+ 100%      1 (longest request)
+ab -n 10000 -c 8 http://127.0.0.1:18763/file.txt
+This is ApacheBench, Version 2.3
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://web.archive.org/web/20000304112933/http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient).....done
+
+
+Server Software:        Caddy
+Server Hostname:        127.0.0.1
+Server Port:            18763
+
+Document Path:          /file.txt
+Document Length:        16384 bytes
+
+Concurrency Level:      8
+Time taken for tests:   0.388 seconds
+Complete requests:      10000
+Failed requests:        0
+Total transferred:      166060000 bytes
+HTML transferred:       163840000 bytes
+Requests per second:    25755.47 [#/sec] (mean)
+Time per request:       0.311 [ms] (mean)
+Time per request:       0.039 [ms] (mean, across all concurrent requests)
+Transfer rate:          417671.26 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.0      0       0
+Processing:     0    0   0.1      0       1
+Waiting:        0    0   0.1      0       1
+Total:          0    0   0.1      0       1
+
+Percentage of the requests served within a certain time (ms)
+  50%      0
+  66%      0
+  75%      0
+  80%      0
+  90%      0
+  95%      0
+  98%      1
+  99%      1
+ 100%      1 (longest request)
+ab -n 10000 -c 8 http://127.0.0.1:18763/file.txt
+This is ApacheBench, Version 2.3
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://web.archive.org/web/20000304112933/http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking 127.0.0.1 (be patient).....done
+
+
+Server Software:        Caddy
+Server Hostname:        127.0.0.1
+Server Port:            18763
+
+Document Path:          /file.txt
+Document Length:        16384 bytes
+
+Concurrency Level:      8
+Time taken for tests:   0.371 seconds
+Complete requests:      10000
+Failed requests:        0
+Total transferred:      166060000 bytes
+HTML transferred:       163840000 bytes
+Requests per second:    26939.00 [#/sec] (mean)
+Time per request:       0.297 [ms] (mean)
+Time per request:       0.037 [ms] (mean, across all concurrent requests)
+Transfer rate:          436864.32 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.0      0       1
+Processing:     0    0   0.1      0       1
+Waiting:        0    0   0.1      0       1
+Total:          0    0   0.1      0       1
+
+Percentage of the requests served within a certain time (ms)
+  50%      0
+  66%      0
+  75%      0
+  80%      0
+  90%      0
+  95%      1
+  98%      1
+  99%      1
+ 100%      1 (longest request)

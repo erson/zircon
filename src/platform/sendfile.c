@@ -21,15 +21,11 @@ static sendfile_result_t sendfile_userspace_fallback(socket_t out_fd, int in_fd,
     char buf[8192];
     size_t total = 0;
     
-    if (offset && lseek(in_fd, *offset, SEEK_SET) < 0) {
-        return SENDFILE_ERROR;
-    }
-    
     while (total < count) {
         size_t to_read = count - total;
         if (to_read > sizeof(buf)) to_read = sizeof(buf);
         
-        ssize_t nread = read(in_fd, buf, to_read);
+        ssize_t nread = offset ? pread(in_fd, buf, to_read, *offset) : read(in_fd, buf, to_read);
         if (nread < 0) {
             if (errno == EINTR) continue;
             *bytes_sent = total;
@@ -39,7 +35,7 @@ static sendfile_result_t sendfile_userspace_fallback(socket_t out_fd, int in_fd,
         
         ssize_t nwritten = write(out_fd, buf, nread);
         if (nwritten < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
                 *bytes_sent = total;
                 return SENDFILE_AGAIN;
             }
@@ -47,8 +43,13 @@ static sendfile_result_t sendfile_userspace_fallback(socket_t out_fd, int in_fd,
             return SENDFILE_ERROR;
         }
         
+        if (!nwritten) return SENDFILE_ERROR;
         total += nwritten;
         if (offset) *offset += nwritten;
+        if (nwritten < nread) {
+            *bytes_sent = total;
+            return SENDFILE_AGAIN;
+        }
     }
     
     *bytes_sent = total;
@@ -67,7 +68,7 @@ sendfile_result_t platform_sendfile(socket_t out_fd, int in_fd,
         return SENDFILE_OK;
     }
     
-    if (errno == EAGAIN || errno == EWOULDBLOCK) {
+    if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
         *bytes_sent = 0;
         return SENDFILE_AGAIN;
     }
