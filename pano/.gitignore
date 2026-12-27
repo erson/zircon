@@ -1,0 +1,4 @@
+node_modules/
+dist/
+published/
+__pycache__/
