@@ -189,6 +189,7 @@ run_integration_tests() {
     print_header "Integration Tests"
     
     run_test agent "python3 test/agent.py"
+    run_test workflows "python3 test/workflows.py"
     run_test site_tools "python3 test/test_site.py"
     run_test features "python3 test/features.py"
     run_test reload "python3 test/reload.py"

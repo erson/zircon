@@ -1,263 +1,103 @@
-<img src="docs/site/zircon.svg" width="64" alt="">
+<img src="docs/site/zircon.svg" width="56" alt="">
 
 # Zircon
 
-A small, experimental HTTP/1.1 static file server written in C. The default
-build needs a C compiler, Make and POSIX threads. It uses kqueue on macOS and
-epoll on Linux. Python 3.10+ runs tests, offline tools and the optional dashboard.
+**Preview, inspect and package websites from your terminal.**
 
-**For development and review.** The default build uses HTTP/1.x.
-An optional experimental build provides HTTPS and HTTP/2.
-Keep it on loopback while experimenting. This AI-assisted project has not
-undergone an independent production security review.
+Turn a static build into a single executable for a teammate. Or give a coding
+agent a local URL, a link checker and a way to shut down its own preview.
 
-[Quick start](#try-it-locally) · [Deployment](docs/operations.md) ·
-[Benchmarks](docs/benchmarks.md) · [Roadmap](ROADMAP.md)
+```console
+$ zircon pack examples/dist -o postcard
+Packed 3 files into postcard
+$ ./postcard --port 8080
+Zircon   http://127.0.0.1:8080
+```
 
-## Development workflow
+[Get started](#try-it) · [Agent setup](docs/clients.md) · [Guide](docs/guide.md) ·
+[Benchmark](docs/comparison.md) · [Changelog](CHANGELOG.md)
+
+## Try it
+
+The commands below use the release candidate branch. From an existing
+checkout of that branch, start with `make`.
+
+Build from source on macOS or Linux. Use Git, Make and a C compiler. The site
+tools below require Python 3.10 or newer. Pack also needs zlib headers.
+On Debian, install the prerequisites with
+`apt-get install git make build-essential python3 python3-venv curl zlib1g-dev ca-certificates` as root.
+On macOS use the Xcode Command Line Tools and a recent Python.
 
 ```sh
+git clone -b release/terminal-preview https://github.com/erson/zircon.git
+cd zircon
 make
-bin/zircon docs/site --port auto --live --open
+export PATH="$PWD/bin:$PATH"
+zircon doctor examples/dist
+zircon pack examples/dist -o postcard
+./postcard --port 8080
 ```
 
-Use `bin/zircon .` inside a public build directory. Never serve a private
-checkout. Try [the operator guide](docs/guide.md) for mock JSON, inspector,
-local domains, QR codes, snapshots, host routing, CORS, rules, limits,
-metrics and HTTPS. See [installation](docs/release.md),
-[architecture](docs/architecture.md) and [verification](IMPLEMENTATION.md).
+Open [the postcard](http://127.0.0.1:8080) and stop it with Ctrl+C.
+Move `postcard` to another directory and run it again. It carries the site
+and server, extracts into a temporary directory and needs no Python at runtime.
+Use a compatible OS and architecture. The contents are recoverable.
+Pack refuses to overwrite an existing output. Run `./postcard --verify` to
+check the payload. See [cross-platform Pack and private sharing](docs/guide.md#sharing-a-build).
 
-## Coding agents and CI
+The PATH change lasts for this shell. Keep `bin/zircon-tools` next to
+`bin/zircon`. The C server runs independently. Prebuilt packages are still
+in release testing. See [installation and release notes](docs/release.md).
+
+## Bring your own build
+
+Run your framework's build first. In a project directory, `zircon preview`
+opens the detected output with live reload. Use `--no-open` for a headless
+session. `zircon worktrees` prints a URL for each built Git worktree and
+stops them together with Ctrl+C. It skips branches without a build.
+
+For any other static folder, run `zircon ./dist --port auto --live`.
+Serve only public build output. Never expose your checkout or secrets.
+
+## Nine things to try
+
+Run from the repository root with the PATH above. Stop each foreground
+server with Ctrl+C before starting the next. Output excerpts omit variable
+values. For the two request examples, run curl in another terminal.
+
+| Tool | What it does | Command | Observed output |
+| --- | --- | --- | --- |
+| Pack | Embed the site in a native executable. | `zircon pack examples/dist -o demo` | `Packed 3 files into demo` |
+| Live reload | Refresh HTML or replace CSS when a file changes. | `zircon examples/dist --live --port auto` | `Live reload enabled` |
+| Inspector | Show completed requests without query strings or credentials. | `zircon examples/dist --inspect --port 8080` then `curl http://127.0.0.1:8080/style.css` | `GET /style.css  200` |
+| Mock API | Serve JSON fixtures under /api. | `zircon examples/dist --mock examples/api --port 8080` then `curl http://127.0.0.1:8080/api/users` | `[{"id":1,"name":"Ada"}]` |
+| Network simulation | Apply per-connection latency and bandwidth limits. | `zircon check examples/dist --network 3g` | `latency_ms=300 bytes_per_ms=100` |
+| Doctor | Check local links, metadata, image alt attributes and compression. | `zircon doctor examples/dist --report` | `3 files   3 valid links   0 broken` |
+| History | Save a snapshot and verify a restore without replacing files. | `zircon snapshot create --root examples/dist --name first && zircon rollback first --root examples/dist --dry-run` | `first 3 entries` then `Verified 3 entries` |
+| Agent preview | Validate a build before starting a pipe-owned loopback server. | `zircon agent --check examples/dist` | `{"schema":1,"event":"valid","code":"ok"}` |
+| MCP | Give an MCP client tools scoped to a public site. | `zircon mcp examples/dist` after [SDK setup](docs/clients.md) | Stdio waits for a client. Its `doctor` result includes `"broken_links": 0`. |
+
+## For coding agents
 
 ```sh
-bin/zircon agent --describe
-bin/zircon agent --check docs/site
-bin/zircon agent docs/site
+python3 -m venv .venv
+.venv/bin/python -m pip install 'mcp>=1.26,<2'
+export ZIRCON_MCP_PYTHON="$PWD/.venv/bin/python"
+zircon setup codex --root examples/dist --dry-run
 ```
 
-Agent mode starts a loopback preview and reports the actual URL and PID
-as JSON Lines. Close the pipe feeding the child’s stdin to stop the child. See the
-[automation contract and example](docs/agents.md) and [repository instructions](AGENTS.md).
+Remove `--dry-run` to write project configuration. Other clients include
+Claude Code, Cursor, OpenCode and VS Code. [Installation and permissions](docs/clients.md)
+· [Agent protocol](docs/agents.md) · [MCP tools](docs/mcp.md).
 
-For MCP clients, [set up the optional stdio server](docs/mcp.md) with
-`bin/zircon mcp docs/site`. It provides serve, inspect, stop, doctor,
-snapshot, rollback and bench. Restores default to verification only.
+## Scope and verification
 
-## Feature status
+Zircon is an experimental local development tool written in C with Python
+companions. The default server uses HTTP/1.x on loopback. See the
+[operator guide](docs/guide.md) for optional TLS and HTTP/2, site rules,
+custom headers, snapshots and limitations. No production security audit.
 
-### Implemented today
-
-- Static file serving from a configured web root
-- Optional clean URLs, SPA fallback and immutable JS/CSS caching
-- Custom 403, 404 and 500 HTML pages with plain text fallback
-- HTTP/1.x request handling for `GET` and `HEAD`
-- Optional HTTP keep-alive
-- kqueue/epoll event backends where supported by the platform layer
-- Platform sendfile support with a userspace fallback
-- Single byte ranges (206 and 416), suffix and open-ended ranges
-- Precompressed Brotli and gzip files with quality-based negotiation
-- ETag and Last-Modified validation, including exact If-Modified-Since matches
-- Optional JSON access logs and a [terminal dashboard](docs/operations.md)
-- Optional Linux io_uring polling via liburing (`make uring`)
-- MIME type selection by extension, with limited magic-byte fallback
-- IP-based rate limiting
-- Basic defensive response headers such as CSP, `X-Frame-Options`, and
-  `X-Content-Type-Options`
-- Request size limits and connection timeouts
-- Config file support
-
-### Outside the native server
-
-- HTTP/3
-- Reverse proxying
-- CGI or dynamic application execution
-- Request body upload handling
-- Authentication or authorization
-- Full RFC 9112 compliance
-- Production-grade sandboxing
-
-## Try it locally
-
-```bash
-make
-./bin/zircon check --config conf/server.conf
-./bin/zircon serve --root www --keep-alive
-# In another terminal
-curl -i http://127.0.0.1:8000/
-```
-
-Other useful commands:
-
-```bash
-./bin/zircon --help
-./bin/zircon --platform-info
-make test
-```
-
-## Site tools
-
-```sh
-bin/zircon doctor ./dist
-bin/zircon pack ./dist -o ./my-site
-./my-site --port 8080
-bin/zircon ./dist --network 3g
-```
-
-Keep the built `bin/zircon-tools` directory next to `zircon`. Doctor and Pack
-use Python 3.10+. Pack also requires a native C compiler and zlib development
-files (Debian package `zlib1g-dev`). The resulting executable runs offline
-on a compatible OS and CPU with the system C and zlib libraries. It needs no
-Python or separate web root. The minimal Docker image serves files only.
-
-Doctor checks static HTML and CSS links and reports hidden paths, symlinks, large images
-and missing or inconsistent compression. Pack embeds a trusted static directory, refuses
-existing outputs and expands to a private temporary directory at startup.
-See [tool limits](docs/operations.md#site-inspection-and-packaging).
-
-Try [Pano](pano/README.md) for a drag-and-drop page editor that publishes
-read-only snapshots through Zircon.
-
-## Usage
-
-Run `bin/zircon --help` for the built server switches and
-`bin/zircon bench --help` for workload selection. The
-[CLI and configuration reference](docs/guide.md) includes examples.
-
-Run `bin/zircon reload` in the server's launch directory to apply compatible
-configuration changes. The command waits for confirmation. Use
-`bin/zircon reload PID` to select one of several instances.
-
-## Configuration file
-
-Use `bin/zircon init` to create `zircon.conf`, then pass it explicitly with
-`--config zircon.conf`. CLI values override file values. Unknown keys, invalid
-IP addresses, invalid numbers and inaccessible roots fail startup.
-Paths are relative to the working directory. Symlinks below the root are refused.
-
-Example `conf/server.conf`:
-
-```ini
-# Network
-port = 8000
-bind = 127.0.0.1
-
-# Paths
-root = www
-
-# Limits
-timeout = 30
-max_request_size = 8192
-
-# Features
-keep_alive = false
-spa = false
-clean_urls = false
-immutable = false
-network = off
-```
-
-For a frontend build, try `bin/zircon serve --root dist --clean-urls --spa`.
-Add `--immutable` only if filenames change with the content.
-See [routing and cache rules](docs/operations.md#routing-and-caching).
-
-## Project structure
-
-```text
-zircon/
-├── src/                 # Server, HTTP, rate limiting, logging, platform code
-├── include/             # Public/internal headers
-├── test/                # C, Python and shell tests
-├── docs/                # Security, audit, benchmark, and hardening notes
-├── fuzz/                # Request parser fuzz target
-├── www/                 # Default web root
-├── conf/                # Example configuration
-└── Makefile
-```
-
-## Building
-
-### Requirements
-
-- GCC or Clang
-- POSIX-like OS; Linux and macOS are the primary portability targets
-- pthread library
-
-### Build commands
-
-```bash
-make              # Release build
-make DEBUG=1      # Debug build with symbols
-make clean        # Clean build artifacts
-make test         # Run the current test suite
-```
-
-## Testing
-
-```bash
-make strict       # Clean build with warnings as errors
-make test         # Unit, CLI, single-server and two-worker HTTP tests
-make sanitize     # Live HTTP test under ASan and UBSan
-make fuzz         # Clang with libFuzzer, see fuzz/README.md
-```
-
-See the [test guide](test/README.md) for optional performance and memory checks.
-To serve the [offline guide](docs/site/index.html), run
-`bin/zircon serve --root docs/site` and open http://127.0.0.1:8000/.
-
-## Architecture overview
-
-The default server path is a single-threaded event loop:
-
-1. Accept connections with a non-blocking socket.
-2. Register client file descriptors with kqueue/epoll through the platform layer.
-3. Read an HTTP request, parse it, validate the requested path, and serve a file.
-4. Use platform sendfile support where available.
-5. Reset state for keep-alive connections or close the connection.
-
-An experimental worker-thread mode exists behind `--workers`.
-
-## Security posture
-
-Zircon should be read as experimental C networking code, not as a hardened
-security boundary. Current defensive behavior includes method restrictions,
-request size limits, rate limiting, basic path checks, file extension filtering,
-and defensive response headers. These are useful hardening steps, but they are
-not a substitute for a complete security review, sandboxing, TLS termination, or
-production operational controls.
-
-See:
-
-- Security policy *(planned in a follow-up hardening step)*
-- [Threat model](docs/threat-model.md)
-- [AI-assisted audit notes](docs/ai-audit.md)
-- [Benchmark methodology](docs/benchmarks.md)
-- [Fuzzing workspace](fuzz/)
-
-## Performance
-
-No headline performance claim is made here. Benchmark results should be reported
-with the exact command, hardware/OS, compiler, git commit, server command, and
-raw benchmark output. The comparison script lives under `bench/`
-and documented in `docs/benchmarks.md`.
-
-## Limitations
-
-- The default binary excludes TLS and HTTP/2. HTTP/3 is unavailable.
-- No reverse proxy or dynamic application support
-- Path handling and HTTP parsing need additional tests and fuzzing
-- Sandbox support is not production-grade and is not currently documented as a
-  security guarantee
-
-## Contributing
-
-Please see [CONTRIBUTING.md](CONTRIBUTING.md). In short: keep claims precise,
-add tests for parser/path/security-sensitive changes, and run `make` and
-`make test` before submitting changes.
-
-## License
-
-MIT License. See [LICENSE](LICENSE).
-
-## Acknowledgments
-
-Developed as an experiment in AI-assisted systems programming.
+Run `make strict`, `make test` and `make sanitize` in sequence.
+[Tests](test/README.md) · [Architecture](docs/architecture.md) ·
+[Threat model](docs/threat-model.md) · [Contributing](CONTRIBUTING.md) ·
+[MIT license](LICENSE)

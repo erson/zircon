@@ -13,6 +13,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include "server.h"
+#include "version.h"
 #include "connection.h"
 #include "inspector.h"
 #include "control.h"
@@ -55,7 +56,15 @@ static void print_platform_info(void) {
 }
 
 static void print_usage(const char *prog) {
-    printf("Usage: %s [serve|check|init] [DIR] [OPTIONS]\n", prog);
+    printf("Zircon " ZIRCON_VERSION " — Preview, inspect and package websites from your terminal.\n\n");
+    printf("Usage: %s [serve|check] [DIR] [OPTIONS]\n", prog);
+    puts("Commands:");
+    puts("  --version          Print the installed version");
+    puts("  preview [PROJECT]  Open the built site with live reload");
+    puts("  setup CLIENT       Add project MCP configuration (see setup --help)");
+    puts("  worktrees          Preview built Git branches side by side");
+    puts("  record, replay     Trace successful static requests by file number");
+    puts("  share              Temporary private LAN HTTPS with a password");
     printf("  snapshot create|list|info|diff|prune [--root DIR]\n  rollback VERSION [--root DIR] [--dry-run]\n");
     printf("  mcp DIR            Start optional MCP tools over stdio\n");
     printf("  agent DIR          Loopback preview with JSON Lines and automatic port\n");
@@ -63,12 +72,12 @@ static void print_usage(const char *prog) {
     printf("  agent --describe   Show the automation contract as JSON\n");
     printf("  reload [PID]       Reload the server started here or select by PID\n");
     printf("  bench DIR          Benchmark verified loopback responses\n");
-    printf("  doctor DIR         Check local links, files and compression\n");
-    printf("  pack DIR -o FILE   Build a native standalone site\n");
-    printf("Options:\n");
+    printf("  doctor DIR         Check site quality. Use --report for HTML and JSON\n");
+    printf("  pack DIR -o FILE   Build a standalone site (see pack --help for targets)\n");
     printf("  init               Create zircon.conf in the current directory\n");
     printf("  check              Validate options and web root without listening\n");
     printf("  serve              Start the server (default)\n");
+    printf("Server options:\n");
     printf("  --config FILE      Load config from FILE\n");
     printf("  --platform-info    Show platform capabilities\n");
     printf("  --workers N        Run with N worker threads (0=auto, default=single-threaded)\n");
@@ -448,7 +457,9 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         if (argc > 3 || (argc == 3 && !parse_number(argv[2], 2, INT_MAX, &pid))) goto invalid;
         return control_reload(pid);
     }
-    if (argc > 1 && (!strcmp(argv[1], "mcp") || !strcmp(argv[1], "bench") || !strcmp(argv[1], "snapshot") || !strcmp(argv[1], "rollback") ||
+    if (argc > 1 && (!strcmp(argv[1], "share") || !strcmp(argv[1], "record") || !strcmp(argv[1], "replay") ||
+                     !strcmp(argv[1], "setup") || !strcmp(argv[1], "preview") || !strcmp(argv[1], "worktrees") ||
+                     !strcmp(argv[1], "mcp") || !strcmp(argv[1], "bench") || !strcmp(argv[1], "snapshot") || !strcmp(argv[1], "rollback") ||
                      !strcmp(argv[1], "doctor") || !strcmp(argv[1], "pack"))) {
         char exe[PATH_MAX], script[PATH_MAX];
 #ifdef __APPLE__
@@ -466,13 +477,13 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         strcat(script, "/zircon-tools/site.py");
         char **args = calloc(argc + 3, sizeof(*args));
         if (!args) return 1;
-        char *python = !strcmp(argv[1], "mcp") ? getenv("ZIRCON_MCP_PYTHON") : NULL;
+        char *python = (!strcmp(argv[1], "mcp") || !strcmp(argv[1], "setup")) ? getenv("ZIRCON_MCP_PYTHON") : NULL;
         args[0] = python && *python ? python : "python3";
         args[1] = "-IB";
         args[2] = script;
         for (int i = 1; i < argc; i++) args[i + 2] = argv[i];
         execvp(args[0], args);
-        perror(args[0]);
+        fprintf(stderr, "Cannot launch %s. Install Python 3.10+ for site tools.\n", args[0]);
         free(args);
         return 1;
     }
@@ -629,6 +640,10 @@ static bool refresh(server_config_t *next) {
 }
 
 int main(int argc, char *argv[]) {
+    if (argc == 2 && !strcmp(argv[1], "--version")) {
+        puts("zircon " ZIRCON_VERSION);
+        return 0;
+    }
     saved_argc = argc;
     saved_argv = argv;
     bool agent = argc > 1 && !strcmp(argv[1], "agent");
@@ -636,7 +651,8 @@ int main(int argc, char *argv[]) {
         agent_describe();
         return 0;
     }
-    if (agent && argc == 3 && !strcmp(argv[2], "--help")) {
+    if (argc == 3 && !strcmp(argv[2], "--help") &&
+        (agent || !strcmp(argv[1], "init") || !strcmp(argv[1], "reload"))) {
         print_usage(argv[0]);
         return 0;
     }

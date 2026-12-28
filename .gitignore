@@ -52,3 +52,12 @@ obj/
 ehthumbs.db
 Thumbs.db
 /artifacts/
+integrations/mcp/*.egg-info/
+integrations/mcp/build/
+integrations/mcp/dist/
+integrations/vscode/*.vsix
+/zircon-report/
+/postcard
+/demo
+/examples/.zircon-dist/
+/.venv/

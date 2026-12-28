@@ -468,17 +468,18 @@ static void process_request(connection_t *conn, size_t header_size) {
         return;
     }
     const char *leaf = strrchr(path, '/');
-    bool route = leaf && !strchr(leaf, '.') && (clean_urls || spa);
+    bool directory = leaf && !leaf[1];
+    bool route = directory || (leaf && !strchr(leaf, '.') && (clean_urls || spa));
     if (!route && !is_allowed_file_type(path)) {
         send_error_response(conn, 403, "Forbidden");
         return;
     }
     int root = conn->root_fd;
     struct stat st;
-    char html[sizeof(req.path) + sizeof(".html")];
+    char html[sizeof(req.path) + sizeof("index.html")];
     bool clean = route && clean_urls && leaf[1];
-    if (clean) {
-        snprintf(html, sizeof(html), "%s.html", path);
+    if (directory || clean) {
+        snprintf(html, sizeof(html), "%s%s", path, directory ? "index.html" : ".html");
         path = html;
     } else if (route && spa) {
         path = "/index.html";
@@ -487,7 +488,18 @@ static void process_request(connection_t *conn, size_t header_size) {
         return;
     }
     conn->file_fd = open_static(&conn->handler->cache, root, path, &st);
-    if (conn->file_fd < 0 && errno == ENOENT && clean && spa) {
+    if (conn->file_fd < 0 && errno == ENOENT && clean) {
+        // Canonicalize directory URLs so browsers resolve relative assets correctly.
+        int index_fd = open_asset(root, req.path, "/index.html", &st);
+        if (index_fd >= 0) {
+            close(index_fd);
+            char extra[sizeof(req.path) + sizeof(query) + 16];
+            snprintf(extra, sizeof(extra), "Location: %s/%s\r\n", req.path, query);
+            response(conn, 307, extra, "text/plain", "", 0);
+            return;
+        }
+    }
+    if (conn->file_fd < 0 && errno == ENOENT && (directory || clean) && spa) {
         path = "/index.html";
         conn->file_fd = open_static(&conn->handler->cache, root, path, &st);
     }

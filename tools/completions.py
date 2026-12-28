@@ -5,7 +5,7 @@ from pathlib import Path
 
 help_text = subprocess.check_output(['bin/zircon', '--help'], text=True)
 flags = sorted(set(re.findall(r'--[a-z][a-z_-]*', help_text)))
-commands = 'agent mcp serve check init bench pack doctor snapshot rollback reload'
+commands = 'preview worktrees record replay share setup agent mcp serve check init bench pack doctor snapshot rollback reload'
 words = ' '.join([commands, *flags])
 out = Path('bin/completions')
 out.mkdir(exist_ok=True)

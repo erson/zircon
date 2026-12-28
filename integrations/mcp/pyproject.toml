@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zircon-preview-mcp"
+version = "1.2.0"
+description = "Launch the local Zircon CLI as a site-scoped MCP server"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["mcp>=1.26,<2"]
+license = "MIT"
+
+[project.scripts]
+zircon-preview-mcp = "zircon_preview_mcp:main"
+
+[tool.setuptools]
+py-modules = ["zircon_preview_mcp"]
