@@ -11,19 +11,21 @@ bin/zircon agent --check docs/site
 bin/zircon agent docs/site
 ```
 
-The last command stays in the foreground. Run it with a terminal to stop
-with Ctrl+C, or use the pipe example below. The kernel selects a free
-port unless configuration or an explicit flag sets a fixed port. A fixed
-port conflict fails. The address must be 127.0.0.1 or ::1. Browser launch,
-QR output, interactive inspection, custom domains and multi-site setups
-are rejected, including during config reload. Supply DIR, --root DIR or
-a config with a root. No directory is served implicitly.
+The last command runs in the foreground. Press Ctrl+C to stop it in a terminal.
+For a process with pipes, see the Python example below.
+
+- Specify the site directory with `DIR`, `--root DIR` or a configuration file.
+  Zircon requires an explicit directory.
+- Use `127.0.0.1` or `::1`. The kernel selects a free port unless a flag or configuration file specifies one.
+  If another process uses the specified port, the preview fails.
+- Agent mode rejects automatic browser startup, QR output, interactive inspection,
+  custom domains and multiple sites. The same restrictions apply when you reload the configuration.
 
 ## JSON Lines, schema 1
 
 Parse stdout one UTF-8 JSON object per line. Keep stderr separate for
 diagnostics and optional --json-log access records. Only --help is human
-readable. Ignore unknown object fields and reject unsupported schema versions.
+readable. Ignore unknown fields. Reject schema versions that your client does not support.
 
 Agent access records contain method, path (without query), status, bytes
 (body only), mime, encoding, reused and duration_ms. Keep secrets out of
@@ -32,10 +34,10 @@ paths. The [optional MCP server](mcp.md) retains the last 100 records.
 | Invocation or transition | event | Meaning |
 |---|---|---|
 | agent --describe | capabilities | Protocol version, defaults, lifecycle and TLS build support |
-| agent --check DIR | valid | Options, site root and rules validated without binding a socket |
-| agent DIR | ready | Listener and initial handlers started. The process remains alive. |
-| Normal shutdown | stopped | Draining completed or its deadline elapsed |
-| Failure | error | See code and stderr. The process exits unsuccessfully. |
+| agent --check DIR | valid | Zircon checked the options, site directory and rules without opening a socket. |
+| agent DIR | ready | The listener and initial handlers are ready. The process continues to run. |
+| Normal shutdown | stopped | The server finished active requests or reached the time limit. |
+| Failure | error | Read `code` and stderr. The process exits with an error. |
 
 For example, a ready record can look like this. The PID and port vary.
 
@@ -51,14 +53,17 @@ child is alive. Its exit status reports acceptance. The server keeps its
 listener and emits no second ready record. Use [the operator guide](guide.md)
 for configuration and drain limits.
 
-Success exits 0. Errors exit 1 with code invalid_config for validation
-failures or server_failed for initialization or runtime failures. An
-unexpected EOF, missing event, timeout or signal termination must also be
-treated as a failed run. Validation does not reserve a port.
+Zircon returns 0 on success. On failure, it returns 1 and reports an error code.
+
+- `invalid_config` means the configuration failed a check.
+- `server_failed` means the server failed during startup or operation.
+
+Treat an unexpected EOF, missing event, timeout or termination by signal as a failure.
+The `--check` command does not reserve a port.
 
 ## Python example
 
-Run from the checkout root. Only the Python standard library is used.
+Run this example from the repository root. It uses only the Python standard library.
 The parent keeps the write end of the pipe open throughout the preview.
 The pipe is a lifetime signal. Sending bytes or closing it stops the
 preview. With a terminal or /dev/null, use SIGTERM or Ctrl+C instead.

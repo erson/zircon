@@ -1,8 +1,10 @@
 # Connect a coding agent
 
-The SDK is optional. For a loopback preview with JSON Lines and no Python,
-see [agent mode](agents.md). For a client with tools, use a stable virtual
-environment outside the build. On Debian install python3-venv first.
+For a preview without Python, use [agent mode](agents.md). It writes JSON Lines to standard output.
+
+For MCP tools, install the Python SDK outside the public site.
+On Debian, install `python3-venv` first. Run the following commands in the project directory.
+Replace `examples/dist` with the directory that contains your public files.
 
 ```sh
 python3 -m venv .venv
@@ -11,11 +13,15 @@ export ZIRCON_MCP_PYTHON="$PWD/.venv/bin/python"
 zircon setup codex --root examples/dist --dry-run
 ```
 
-Run from the project you want to configure. Replace examples/dist with the
-public build. With no --root, setup detects the project's output like preview.
-Use one command below. Config files include absolute local paths. Review them
-before granting access and keep them out of shared commits. If a file already
-contains other settings, use --dry-run and merge the displayed block yourself.
+The last command shows the proposed Codex files. It does not write them.
+If you omit `--root`, Zircon uses the same build detection as `zircon preview`.
+
+1. Choose the command for your client.
+2. Use `--dry-run` to review the files before you grant access.
+3. If a file contains other settings, merge the proposed entries manually.
+   Otherwise, run the command without `--dry-run`.
+
+The files contain absolute paths on your computer. Keep them out of shared commits.
 
 | Command | Files created |
 | --- | --- |
@@ -25,9 +31,11 @@ contains other settings, use --dry-run and merge the displayed block yourself.
 | `zircon setup opencode --root examples/dist` | opencode.json |
 | `zircon setup vscode --root examples/dist` | .vscode/mcp.json |
 
-Restart the client, review its trust prompt and ask it to serve the site,
-inspect the latest requests, run Doctor and stop. The default setup does not
-allow restore commits. See [MCP permissions](mcp.md). Remove only the generated
-entries to disconnect. For standalone use copy [the skill](../skills/zircon/SKILL.md)
-into a supported skills directory. A separate [VS Code extension](../integrations/vscode)
-runs Preview and Doctor as editor tasks.
+Restart the client. Review the permissions in its trust prompt.
+Ask the client to start a preview, inspect recent requests, run Doctor and stop the preview.
+
+By default, the client can check a snapshot but cannot restore it.
+See [MCP permissions](mcp.md). To disconnect the client, remove only the entries that Zircon added.
+
+You can also copy [the skill](../skills/zircon/SKILL.md) into a directory that your client uses for skills.
+The separate [VS Code extension](../integrations/vscode) runs Preview and Doctor as editor tasks.

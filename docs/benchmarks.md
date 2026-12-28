@@ -6,19 +6,24 @@ bin/zircon bench docs/site --duration 5s --connections 8 --path / --path /guide.
 bin/zircon bench docs/site --duration 5s --connections 8 --path / --path /guide.css --compare baseline.json --json
 ```
 
-Only a private local server is started. Repeat --path for images, scripts,
-downloads and mixed workloads. Use --close for fresh connections,
---conditional for ETag revalidation and --gzip for pre-existing valid gzip
-copies. Body hashes and status are checked on each request. The client also
-checks compression and connection policy. Only successes contribute to
-throughput and latency. Failures invalidate the run. An incompatible
-baseline is rejected. Saved output is exclusive. Duration is the request
-start window, including thread startup, with in-flight requests finishing
-before reporting. Percentiles use nearest rank. Child CPU seconds include startup, warm-up and shutdown. RSS is sampled
-from the server with ps after the last response and before shutdown.
-A missing sample is reported as null. Latencies include client
-work. Memory for latency samples grows with completed requests. This
-closed-loop Python client may saturate before the server.
+The benchmark starts a private local server. Repeat `--path` to include images, scripts or downloads in the same test.
+
+- Use `--close` for a new connection on each request.
+- Use `--conditional` to test ETag revalidation.
+- Use `--gzip` with existing valid gzip copies.
+
+The client checks the body hash, status, compression and connection policy for each request.
+Only successful requests contribute to throughput and latency. Any failure invalidates the run.
+The tool rejects incompatible baselines. It never overwrites a saved result.
+
+The duration includes thread startup and limits when requests can start.
+The client waits for active requests to finish before it reports results.
+It uses the nearest rank for percentiles. Child CPU time includes startup, warm-up and shutdown.
+The client samples server RSS with `ps` after the last response and before shutdown.
+It reports `null` if the sample is missing.
+
+Latency includes work on the client. Memory use for latency samples increases with each completed request.
+This closed-loop Python client may reach its capacity before the server does.
 
 ## Repeating the comparison
 
@@ -32,10 +37,9 @@ See [evidence](evidence/) and [engineering status](../IMPLEMENTATION.md).
 Do not infer sustained capacity from these short runs.
 
 The earlier ApacheBench files are diagnostics only. ApacheBench checked
-length and response class after one verified probe. Its HTTP/1.0 requests
+length and response class after one initial probe with full checks. Its HTTP/1.0 requests
 did not reuse Zircon connections even with -k. The file named measure
-contains the baseline and an immediate-write experiment. That change was
-removed after the Linux median fell from 47,439 to 47,111 requests/s
+contains the baseline and an immediate-write experiment. The project dropped that change after the Linux median fell from 47,439 to 47,111 requests/s
 relative to the preceding revision. mac-cache.txt compares the earlier
 uncached revision with descriptor caching and buffer reuse. Linux-cache
 results compare the initial tree and a later cache build. Discard the
@@ -67,5 +71,4 @@ warm-up, median macOS CPU time dropped from 47.240 ms to 0.936 ms when
 binary insertion replaced repeated sorting. See
 [before](evidence/limiter-before.txt) and [after](evidence/limiter-after.txt).
 This measures the insertion path alone. The limiter still serializes
-updates and uses a bounded array. At capacity, expired windows are
-reclaimed at most once per second.
+updates and uses a bounded array. When the array fills, the limiter reclaims expired windows at most once per second.

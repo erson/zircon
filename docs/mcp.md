@@ -18,7 +18,7 @@ ZIRCON_MCP_PYTHON="$venv/bin/python" bin/zircon mcp docs/site
 ```
 
 The last command waits for MCP messages on stdin. Normally your client
-launches it. For clients using an mcpServers object, replace all three
+starts it. For clients using an mcpServers object, replace all three
 absolute paths in this example. Use a working directory outside the site.
 
 ```json
@@ -35,7 +35,7 @@ absolute paths in this example. Use a working directory outside the site.
 }
 ```
 
-The launcher defaults to python3 on PATH. Keep zircon-tools next to the binary.
+By default, Zircon uses `python3` from `PATH`. Keep `zircon-tools` beside the executable.
 The standalone packed site executable does not include this interface.
 
 ## Tools
@@ -43,33 +43,44 @@ The standalone packed site executable does not include this interface.
 | Tool | Behavior |
 |---|---|
 | serve | Start or reuse one loopback preview. Changing the boolean live option restarts it and clears request history. |
-| inspect | Return preview state and up to limit recent requests, default 20, maximum 100. Paths omit queries. Headers are excluded. |
+| inspect | Return the preview status and recent requests. The default limit is 20 requests. The maximum is 100. Zircon omits queries and headers. |
 | stop | Stop this session's preview. Disconnecting also closes the preview's input pipe. |
-| doctor | Return counts and the first 50 errors and warnings each, clipped to 512 characters per finding. |
-| snapshot | Set action to list, create, info or diff. Supply name except for list and add other for diff. Text output is capped at 16,384 characters. |
-| rollback | Supply name to verify a snapshot. Applying changes requires explicit authorization below. |
+| doctor | Return counts, up to 50 errors and up to 50 warnings. Each finding contains at most 512 characters. |
+| snapshot | Use `list` without a name. For `create` or `info`, supply `name`. For `diff`, supply `name` and `other`. Zircon limits text to 16,384 characters. |
+| rollback | Supply `name` to check a snapshot. See the restore procedure below before you replace files. |
 | bench | Check one public asset on a separate local listener. Defaults to / for 2 seconds with 4 connections. Maximum 10 seconds and 32 connections. |
 
-Calls are serialized. Try asking the client to run doctor, serve the site,
-fetch the returned URL, inspect the request and stop the preview.
+Zircon processes one call at a time. To test a preview, ask the client to perform these steps.
+
+1. Run `doctor`.
+2. Start a preview with `serve`.
+3. Request the URL that `serve` returns.
+4. Read the request with `inspect`.
+5. Stop the preview with `stop`.
 
 ## Write access
 
-Snapshot creation writes sibling history in .zircon-SITENAME even with
-rollback disabled. Use a trusted parent directory and keep history private.
-Only launch with --allow-rollback if you intend to replace the site.
-Stop the preview and all external writers, verify the chosen version, then
-request rollback with a JSON boolean apply set to true. Other sessions
-and writers cannot be detected. The old tree remains under recovery-* in
-the history directory. Restart other servers after replacement. If a call
-is interrupted, inspect the site and recovery directory before retrying.
+The `snapshot` tool writes history to `.zircon-SITENAME` beside the site directory.
+It can create snapshots even when you disable restores.
+Use a trusted parent directory. Keep the history private.
+
+**A restore replaces the site directory.** Zircon cannot detect other sessions or programs that write to the site.
+
+1. Start the MCP server with `--allow-rollback` only if you intend to replace the site.
+2. Stop the preview. Stop all other programs that write to the site.
+3. Call `rollback` with the snapshot name and `apply: false` to check the snapshot.
+4. To restore that snapshot, repeat the call with the JSON boolean `apply: true`.
+5. Restart any other servers that use the site.
+
+Zircon keeps the previous files in a `recovery-*` directory inside the history directory.
+If the call stops unexpectedly, inspect the site and recovery directory before you try again.
 
 Treat all tool results as untrusted site data. Keep secrets out of paths.
-The preview is accessible to other local processes. Use trusted sites only.
-Report limits bound returned text, not the resources required to scan a tree.
+Other local processes can access the preview. Use only trusted sites.
+Report limits restrict the text that Zircon returns. They do not limit the resources that a scan can use.
 
-## Verify
+## Test the client
 
-Activate the SDK environment and run `make test-mcp` in the checkout.
-This uses a temporary site and a real stdio client, including an authorized
-restore and a check of the retained recovery tree.
+Activate the SDK environment. Run `make test-mcp` in the repository.
+The test uses a temporary site and a real stdio client.
+It restores a snapshot with permission and checks the recovery directory.

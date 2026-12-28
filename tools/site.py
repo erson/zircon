@@ -334,11 +334,11 @@ def main():
             sub.add_argument('--json', action='store_true', help='Print machine-readable findings')
             sub.add_argument('--report', nargs='?', const=Path('zircon-report'), type=Path,
                              metavar='DIR', help='Save HTML and JSON outside the site (default: zircon-report)')
-            sub.add_argument('--max-warnings', type=int, help='Fail above this warning count')
-            sub.add_argument('--max-errors', default=0, type=int, help='Fail above this error count (default: 0)')
+            sub.add_argument('--max-warnings', type=int, help='Fail if the number of warnings exceeds this limit')
+            sub.add_argument('--max-errors', default=0, type=int, help='Fail if the number of errors exceeds this limit (default: 0)')
             sub.add_argument('--strict', action='store_true', help='Fail on any warning or error')
         if command == 'pack':
-            sub.add_argument('-o', required=True, type=Path, help='New executable outside the public root')
+            sub.add_argument('-o', required=True, type=Path, help='Write the executable outside the site directory')
             sub.add_argument('--target', choices=['macos-arm64','linux-x64','linux-arm64'],
                              help='Default: host. Cross-link Linux x64 with tools/pack-image.sh and Docker')
             sub.add_argument('--name', default='Zircon site', help='Label shown by the app with --about')
@@ -356,11 +356,11 @@ def main():
     history.register(commands)
     mcp = commands.add_parser('mcp', help='Serve tools over stdio for one site')
     mcp.add_argument('root', type=Path, help='Trusted public site directory')
-    mcp.add_argument('--allow-rollback', action='store_true', help='Permit explicit rollback commits')
+    mcp.add_argument('--allow-rollback', action='store_true', help='Allow the rollback tool to replace the site when apply is true')
     args = parser.parse_args()
     if args.cmd == 'doctor':
         if args.max_errors < 0 or (args.max_warnings is not None and args.max_warnings < 0):
-            parser.error('Thresholds cannot be negative')
+            parser.error('Use zero or a positive integer for each limit.')
         if args.strict:
             args.max_errors = 0
     if args.cmd == 'setup':
@@ -385,7 +385,7 @@ def main():
     if args.cmd in ('record', 'replay') and not args.root:
         args.root = preview.detect(Path.cwd())[1]
     if not args.root.is_dir() or args.root.is_symlink():
-        raise ValueError('Expected a regular directory')
+        raise ValueError('Specify an existing site directory. Do not use a symbolic link.')
     files, errors = inventory(args.root)
     if args.cmd == 'doctor':
         return doctor(files, errors, args)

@@ -116,25 +116,25 @@ def run(directory, allow_rollback):
 
     @tool()
     def serve(live: StrictBool = False) -> dict[str, object]:
-        """Start a loopback preview or reuse it. Changing live restarts this session's preview."""
+        """Start or reuse a loopback preview. If you change live, Zircon restarts the preview and clears its request history."""
         return preview.start(root, live)
 
     @tool(read=True)
     def inspect(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> dict[str, object]:
-        """Return preview state and recent completed requests without queries or headers."""
+        """Return the preview status and recent requests. Zircon omits queries and headers."""
         with preview.lock:
             return {'preview': preview.ready if preview.running() else None,
                     'requests': list(preview.records)[-limit:]}
 
     @tool()
     def stop() -> dict[str, object]:
-        """Stop only the preview owned by this session. Safe to repeat."""
+        """Stop the preview for this session only. You can repeat this call."""
         preview.stop()
         return {'running': False}
 
     @tool(read=True)
     def doctor() -> dict[str, object]:
-        """Check local links, file types and compression. Findings are returned as data."""
+        """Check local links, file types and compression. Return the findings as data."""
         report = json.loads(invoke('doctor', root, '--json', allow_findings=True))
         for key in ('errors', 'warnings'):
             report[key + '_total'] = len(report[key])
@@ -144,9 +144,9 @@ def run(directory, allow_rollback):
     @tool()
     def snapshot(action: Literal['list', 'create', 'info', 'diff'] = 'list',
                  name: Version | None = None, other: Version | None = None) -> dict[str, object]:
-        """List snapshots, create or inspect a named version, or diff name against other."""
+        """Use list to show snapshots. Use create or info with name. Use diff to compare name with other."""
         if (name is not None) != (action != 'list') or (other is not None) != (action == 'diff'):
-            raise ValueError('Use no names for list, one for create/info, and two for diff')
+            raise ValueError('Omit both names for list. Supply name for create or info. Supply name and other for diff.')
         args = ['snapshot', action, '--root', root]
         if action == 'create':
             args += ['--name', name]
@@ -160,9 +160,9 @@ def run(directory, allow_rollback):
 
     @tool(destructive=True)
     def rollback(name: Version, apply: StrictBool = False) -> dict[str, object]:
-        """Verify a snapshot. To restore, stop writers and the preview, then explicitly set apply."""
+        """Check a snapshot by default. A restore replaces the site and requires --allow-rollback. Stop the preview and all writers before you set apply to true."""
         if apply and not allow_rollback:
-            raise ValueError('Start zircon mcp with --allow-rollback to enable writes')
+            raise ValueError('To permit restores, start zircon mcp with --allow-rollback.')
         if apply and preview.running():
             raise ValueError('Stop this preview and all other writers before restoring')
         args = [] if apply else ['--dry-run']
@@ -172,7 +172,7 @@ def run(directory, allow_rollback):
     @tool()
     def bench(path: str = '/', seconds: Annotated[int, Field(ge=1, le=10)] = 2,
               connections: Annotated[int, Field(ge=1, le=32)] = 4) -> dict[str, object]:
-        """Benchmark one local site path on a separate loopback listener. Verify responses."""
+        """Measure one local path on a separate loopback listener. Check each response."""
         if not re.fullmatch(r'/[a-zA-Z0-9._/-]{0,254}', path) or '//' in path or '/.' in path:
             raise ValueError('Expected a public local asset path')
         return json.loads(invoke('bench', root, '--json', '--path', path,

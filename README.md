@@ -4,8 +4,8 @@
 
 **Preview, inspect and package websites from your terminal.**
 
-Turn a static build into a single executable for a teammate. Or give a coding
-agent a local URL, a link checker and a way to shut down its own preview.
+Share a static site with a teammate as one executable. A coding agent can
+start a local preview, check links and stop its own server.
 
 ```console
 $ zircon pack examples/dist -o postcard
@@ -21,11 +21,14 @@ Zircon   http://127.0.0.1:8080
 
 From an existing checkout, start with `make`.
 
-Build from source on macOS or Linux. Use Git, Make and a C compiler. The site
-tools below require Python 3.10 or newer. Pack also needs zlib headers.
-On Debian, install the prerequisites with
-`apt-get install git make build-essential python3 python3-venv curl zlib1g-dev ca-certificates` as root.
-On macOS use the Xcode Command Line Tools and a recent Python.
+Build Zircon from source on macOS or Linux. You need Git, Make and a C compiler.
+The site tools also need Python 3.10 or later. Pack needs the zlib headers.
+
+- **Debian** — As root, run `apt-get install git make build-essential python3 python3-venv curl zlib1g-dev ca-certificates`.
+- **macOS** — Install the Xcode Command Line Tools. Install Python 3.10 or later.
+
+The example checks the sample site and creates an executable named `postcard`.
+Pack stops if that file already exists.
 
 ```sh
 git clone https://github.com/erson/zircon.git
@@ -37,26 +40,32 @@ zircon pack examples/dist -o postcard
 ./postcard --port 8080
 ```
 
-Open [the postcard](http://127.0.0.1:8080) and stop it with Ctrl+C.
-Move `postcard` to another directory and run it again. It carries the site
-and server, extracts into a temporary directory and needs no Python at runtime.
-Use a compatible OS and architecture. The contents are recoverable.
-Pack refuses to overwrite an existing output. Run `./postcard --verify` to
-check the payload. See [cross-platform Pack and private sharing](docs/guide.md#sharing-a-build).
+1. Open [the postcard](http://127.0.0.1:8080) in your browser.
+2. Press Ctrl+C in the terminal to stop the server.
+3. Run `./postcard --verify` to check the files in the executable.
 
-The PATH change lasts for this shell. Keep `bin/zircon-tools` next to
-`bin/zircon`. The C server runs independently. Prebuilt packages are still
-in release testing. See [installation and release notes](docs/release.md).
+You can move `postcard` to another directory. The executable contains the site
+and the server. It extracts the files into a temporary directory each time it starts.
+It runs without Python on a compatible operating system and processor.
+Anyone with the executable can extract the files. Keep secrets out of the site.
+
+The change to `PATH` applies only to this shell. Keep `bin/zircon-tools` beside
+`bin/zircon` for the site commands. The C server runs without the tools.
+Prebuilt packages are still in testing. See [installation and release notes](docs/release.md)
+and [Pack for other platforms](docs/guide.md#sharing-a-build).
 
 ## Bring your own build
 
-Run your framework's build first. In a project directory, `zircon preview`
-opens the detected output with live reload. Use `--no-open` for a headless
-session. `zircon worktrees` prints a URL for each built Git worktree and
-stops them together with Ctrl+C. It skips branches without a build.
+1. Run your framework’s build command.
+2. Run `zircon preview` in the project directory.
+3. Edit a file in the build directory to see the browser refresh.
 
-For any other static folder, run `zircon ./dist --port auto --live`.
-Serve only public build output. Never expose your checkout or secrets.
+Zircon finds the build directory and opens the site in your browser.
+Use `--no-open` to keep the browser closed. For a custom directory, run
+`zircon ./dist --port auto --live`. Serve only files that you intend to share.
+
+To compare branches, run `zircon worktrees`. Zircon prints a URL for each Git
+worktree with a build. Press Ctrl+C to stop all previews from that command.
 
 ## Nine things to try
 
@@ -70,11 +79,11 @@ values. For the two request examples, run curl in another terminal.
 | Live reload | Refresh HTML or replace CSS when a file changes. | `zircon examples/dist --live --port auto` | `Live reload enabled` |
 | Inspector | Show completed requests without query strings or credentials. | `zircon examples/dist --inspect --port 8080` then `curl http://127.0.0.1:8080/style.css` | `GET /style.css  200` |
 | Mock API | Serve JSON fixtures under /api. | `zircon examples/dist --mock examples/api --port 8080` then `curl http://127.0.0.1:8080/api/users` | `[{"id":1,"name":"Ada"}]` |
-| Network simulation | Apply per-connection latency and bandwidth limits. | `zircon check examples/dist --network 3g` | `latency_ms=300 bytes_per_ms=100` |
+| Network simulation | Show the delay and bandwidth limits for each connection. | `zircon check examples/dist --network 3g` | `latency_ms=300 bytes_per_ms=100` |
 | Doctor | Check local links, metadata, image alt attributes and compression. | `zircon doctor examples/dist --report` | `3 files   3 valid links   0 broken` |
-| History | Save a snapshot and verify a restore without replacing files. | `zircon snapshot create --root examples/dist --name first && zircon rollback first --root examples/dist --dry-run` | `first 3 entries` then `Verified 3 entries` |
-| Agent preview | Validate a build before starting a pipe-owned loopback server. | `zircon agent --check examples/dist` | `{"schema":1,"event":"valid","code":"ok"}` |
-| MCP | Give an MCP client tools scoped to a public site. | `zircon mcp examples/dist` after [SDK setup](docs/clients.md) | Stdio waits for a client. Its `doctor` result includes `"broken_links": 0`. |
+| History | Save a snapshot. Check it without replacing files. | `zircon snapshot create --root examples/dist --name first && zircon rollback first --root examples/dist --dry-run` | `first 3 entries` then `Verified 3 entries` |
+| Agent preview | Check the site directory, options and rules without starting a server. | `zircon agent --check examples/dist` | `{"schema":1,"event":"valid","code":"ok"}` |
+| MCP | Give an MCP client access to one public site. | `zircon mcp examples/dist` after [SDK setup](docs/clients.md) | Zircon waits for a client on standard input. The `doctor` result includes `"broken_links": 0`. |
 
 ## For coding agents
 
@@ -85,7 +94,7 @@ export ZIRCON_MCP_PYTHON="$PWD/.venv/bin/python"
 zircon setup codex --root examples/dist --dry-run
 ```
 
-Remove `--dry-run` to write project configuration. Other clients include
+The example shows the proposed files. Omit `--dry-run` to write them. Other clients include
 Claude Code, Cursor, OpenCode and VS Code. [Installation and permissions](docs/clients.md)
 · [Agent protocol](docs/agents.md) · [MCP tools](docs/mcp.md).
 
