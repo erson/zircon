@@ -13,6 +13,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include "server.h"
+#include "version.h"
 #include "connection.h"
 #include "inspector.h"
 #include "control.h"
@@ -55,7 +56,9 @@ static void print_platform_info(void) {
 }
 
 static void print_usage(const char *prog) {
-    printf("Usage: %s [serve|check|init] [DIR] [OPTIONS]\n", prog);
+    printf("Zircon " ZIRCON_VERSION " — Preview, inspect and package websites from your terminal.\n\n");
+    printf("Usage: %s [serve|check] [DIR] [OPTIONS]\n", prog);
+    puts("  --version          Print the installed version");
     printf("  snapshot create|list|info|diff|prune [--root DIR]\n  rollback VERSION [--root DIR] [--dry-run]\n");
     printf("  mcp DIR            Start optional MCP tools over stdio\n");
     printf("  agent DIR          Loopback preview with JSON Lines and automatic port\n");
@@ -629,6 +632,10 @@ static bool refresh(server_config_t *next) {
 }
 
 int main(int argc, char *argv[]) {
+    if (argc == 2 && !strcmp(argv[1], "--version")) {
+        puts("zircon " ZIRCON_VERSION);
+        return 0;
+    }
     saved_argc = argc;
     saved_argv = argv;
     bool agent = argc > 1 && !strcmp(argv[1], "agent");

@@ -1,0 +1,59 @@
+#!/bin/sh
+# Local and manual. Never publish a release, push a tag or modify a tap.
+set -eu
+cd "$(dirname "$0")/.."
+version=${1:?usage: tools/release.sh vMAJOR.MINOR.PATCH}
+die() { echo "$*" >&2; exit 1; }
+printf '%s\n' "$version" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || die 'Expected vMAJOR.MINOR.PATCH'
+[ "$version" = "v$(cut -d'"' -f2 include/version.h)" ] || die 'Update include/version.h first'
+[ -z "$(git status --porcelain)" ] || die 'Commit changes before packaging'
+rev=$(git rev-parse HEAD)
+repo=erson/zircon
+out="$PWD/artifacts/$version"
+make strict
+make test
+make sanitize
+tools/package.sh "$rev"
+if [ "${ZIRCON_BUILD_LINUX:-0}" = 1 ]; then tools/linux-packages.sh; fi
+set --
+for target in macos-arm64 linux-arm64 linux-x64; do
+    file="zircon-$version-$target"
+    [ "$(tar xOf "$out/$file.tar.gz" REVISION)" = "$rev" ] ||
+        die "Missing or stale $target package. Run tools/linux-packages.sh at $rev and collect artifacts/$version."
+    set -- "$@" "$file.tar.gz"
+    if [ "$target" != macos-arm64 ]; then
+        test -s "$out/$file.deb" || die "Missing $file.deb"
+        set -- "$@" "$file.deb"
+    fi
+done
+git archive --prefix="zircon-${version#v}/" --format=tar.gz -o "$out/zircon-$version-source.tar.gz" "$rev"
+set -- "$@" "zircon-$version-source.tar.gz"
+awk '/^## \[Unreleased\]/{show=1;next} /^## /{if(show)exit} show' CHANGELOG.md > "$out/NOTES.md"
+grep -q '^-' "$out/NOTES.md" || die 'Add release notes under Unreleased'
+cp install.sh "$out/"
+set -- "$@" install.sh
+(
+    cd "$out"
+    if command -v sha256sum >/dev/null; then
+        sha256sum "$@" > SHA256SUMS
+        sha256sum -c SHA256SUMS
+    else
+        shasum -a 256 "$@" > SHA256SUMS
+        shasum -a 256 -c SHA256SUMS
+    fi
+)
+digest=$(awk '/-source.tar.gz$/ {print $1}' "$out/SHA256SUMS")
+sed "/^  homepage /a\\
+  url \"https://github.com/$repo/releases/download/$version/zircon-$version-source.tar.gz\"\\
+  version \"${version#v}\"\\
+  sha256 \"$digest\"
+" Formula/zircon.rb > "$out/zircon.rb"
+echo "Prepared $out for $rev"
+if [ "${ZIRCON_DRY_RUN:-0}" = 1 ]; then exit 0; fi
+[ "$(gh api "repos/$repo/commits/$rev" --jq .sha)" = "$rev" ] || die 'Push this commit to a branch first'
+if git rev-parse --verify -q "refs/tags/$version" >/dev/null; then
+    [ "$(git rev-list -1 "$version")" = "$rev" ] || die 'Tag points elsewhere'
+fi
+cd "$out"
+gh release create "$version" "$@" SHA256SUMS --repo "$repo" --draft --target "$rev" \
+    --title "Zircon $version" --notes-file NOTES.md

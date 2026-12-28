@@ -70,6 +70,7 @@ static int extract(const struct asset *asset) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--version")) return zircon_main(argc, argv);
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--root") || !strcmp(argv[i], "--config") ||
             (i == 1 && argv[i][0] != '-')) {
