@@ -101,8 +101,7 @@ can also appear on stderr. Place logs outside the web root.
 - The HEAD-only Homebrew formula tracks main. Once merged, use
   `brew install --HEAD --formula ./Formula/zircon.rb` with a Homebrew setup
   that supports local formulae, or copy it to your own tap.
-- GitHub Actions builds and tests on Ubuntu and macOS when enabled. Version
-  tags starting with v create a draft release with archives and a Debian package.
+- Follow the [manual release steps](release.md) for packaging and checksums.
 
 ## Site inspection and packaging
 

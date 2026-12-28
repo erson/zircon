@@ -30,10 +30,10 @@ and executable versions.
   timeout are example settings. Adjust after load testing.
 - The [container](../Dockerfile) builds a minimal static executable.
   Rebuild the image on upgrades. See [operations](operations.md).
-- The workflow builds Linux x86_64 and ARM64, Intel and Apple Silicon
-  macOS archives. A version tag triggers a draft release. Only tag after
-  authorization. Verify runner availability, clean-tree tests and
-  package smoke checks on each target. Check downloads with
+- Build and test release archives manually on each target platform.
+  Run clean-tree tests and package smoke checks before tagging.
+  Generate checksums from the release directory with
+  `sha256sum ./*.tar.gz ./*.deb > SHA256SUMS` on Linux. Verify downloads with
   `sha256sum -c SHA256SUMS` from a directory containing all artifacts.
   The optional TLS binary needs platform library dependencies and is
   built from source separately. No signed artifacts or reproducible
