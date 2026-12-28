@@ -3,7 +3,7 @@
 (
 set -eu
 die() { printf 'zircon: %s\n' "$*" >&2; exit 1; }
-version=${ZIRCON_VERSION:-v1.2.1}
+version=${ZIRCON_VERSION:-v1.2.2}
 case "$version" in *[!v0-9.]*) die "invalid release version" ;; esac
 printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "expected vMAJOR.MINOR.PATCH"
 case "$(uname -s)-$(uname -m)" in

@@ -33,6 +33,7 @@ typedef struct server_config {
     uint32_t max_requests;      /* Rate limit: max requests per minute */
     uint32_t connection_timeout;/* Idle connection timeout in seconds (0=disabled) */
     uint32_t max_request_size;  /* Max request size in bytes (default 8KB) */
+    uint32_t max_client_connections; /* For each worker and remote client (0=no limit) */
     bool agent, stdin_pipe;
     bool inspect, metrics, health, live, open_browser, qr;
     bool json_log;

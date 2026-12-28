@@ -68,7 +68,7 @@ async def exercise(root):
         assert 'secret' not in str(report)
         assert first['method'] == 'GET' and first['encoding'] == 'identity'
         assert first['path'] == '/' and first['bytes'] == 6 and first['status'] == 200
-        assert second['reused'] and second['status'] == 404
+        assert second['reused'] and second['status'] == 404 and second['path'] == '<unlisted>'
         assert (await call('inspect', limit=1))['requests'] == [second]
         await call('bench', path='https://example.com', error=True)
         await call('bench', seconds=11, error=True)

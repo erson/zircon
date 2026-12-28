@@ -34,6 +34,9 @@ class Preview:
             except ValueError:
                 continue
             if isinstance(record, dict) and 'status' in record:
+                # Any local client chooses the path of a failed request. Keep that text from the model.
+                if 'path' in record and record['status'] not in (200, 206, 304):
+                    record['path'] = '<unlisted>'
                 with self.lock:
                     self.records.append(record)
 
@@ -121,7 +124,7 @@ def run(directory, allow_rollback):
 
     @tool(read=True)
     def inspect(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> dict[str, object]:
-        """Return the preview status and recent requests. Zircon omits queries and headers."""
+        """Return the preview status and recent requests. Zircon omits queries and headers. It shows a path only for a 200, 206 or 304 response."""
         with preview.lock:
             return {'preview': preview.ready if preview.running() else None,
                     'requests': list(preview.records)[-limit:]}

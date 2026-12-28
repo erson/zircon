@@ -89,6 +89,8 @@ with tempfile.TemporaryDirectory() as tmp:
             for path in ('/healthz','/readyz'):
                 assert request(c,path,Host='b.test')[0]==b'ok\n'
             assert b'zircon_requests_total' in request(c,'/metrics',Host='a.test')[0]
+            request(c,'/metrics',403,Host='a.test',**{'X-Forwarded-For':'203.0.113.9'})
+            request(c,'/metrics',403,Host='a.test',Via='1.1 proxy')
             assert subprocess.run([binary, '--root', a, '--port', str(c.port), *flags],
                                   capture_output=True,timeout=3).returncode == 1
         with serve('--root', a, '--mock', api, '--spa', '--bandwidth','512kbps',*flags) as (c, server):

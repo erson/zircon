@@ -6,6 +6,7 @@
 #include <ctype.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 #include <unistd.h>
 
 static int alpn(SSL *ssl, const unsigned char **out, unsigned char *outlen,
@@ -48,6 +49,7 @@ typedef struct stream {
     char method[16], path[256], fields[8192];
     char authority[320];
     bool host_seen, authority_seen;
+    uint64_t began;
     size_t used, position;
     stream_response_t response;
 } stream_t;
@@ -61,8 +63,15 @@ struct h2 {
     const uint8_t *pending;
     size_t remaining;
     stream_t *streams;
-    bool draining;
+    uint64_t created, limit;
+    bool draining, opened;
 };
+
+static uint64_t now_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
 
 static int begin(nghttp2_session *s, const nghttp2_frame *frame, void *arg) {
     (void)arg;
@@ -74,6 +83,8 @@ static int begin(nghttp2_session *s, const nghttp2_frame *frame, void *arg) {
         return NGHTTP2_ERR_TEMPORAL_CALLBACK_FAILURE;
     }
     h2_t *h = arg;
+    stream->began = now_ms();
+    h->opened = true;
     stream->next = h->streams;
     h->streams = stream;
     return 0;
@@ -139,6 +150,9 @@ static int received(nghttp2_session *s, const nghttp2_frame *frame, void *arg) {
     if (!st || !(frame->hd.flags & NGHTTP2_FLAG_END_STREAM) || !*st->path ||
         st->response.request || h->draining)
         return nghttp2_submit_rst_stream(s, 0, id, NGHTTP2_REFUSED_STREAM);
+    // The periodic check can run after the last header arrives.
+    if (now_ms() - st->began > h->limit)
+        return nghttp2_submit_rst_stream(s, 0, id, NGHTTP2_REFUSED_STREAM);
     char request[8600];
     snprintf(request, sizeof(request), "%s %s HTTP/1.1\r\n%s\r\n", st->method, st->path, st->fields);
     if (!stream_prepare(h->handler, h->ip, request, &st->response))
@@ -179,13 +193,15 @@ static int closed(nghttp2_session *s, int32_t id, uint32_t code, void *arg) {
     return 0;
 }
 
-h2_t *h2_create(SSL *ssl, connection_handler_t *handler, const char *ip) {
+h2_t *h2_create(SSL *ssl, connection_handler_t *handler, const char *ip, uint64_t limit_ms) {
     h2_t *h = calloc(1, sizeof(*h));
     nghttp2_session_callbacks *cb;
     if (!h || nghttp2_session_callbacks_new(&cb)) { free(h); return NULL; }
     h->ssl = ssl;
     h->handler = handler;
     h->ip = ip;
+    h->created = now_ms();
+    h->limit = limit_ms;
     nghttp2_session_callbacks_set_on_begin_headers_callback(cb, begin);
     nghttp2_session_callbacks_set_on_header_callback(cb, field);
     nghttp2_session_callbacks_set_on_frame_recv_callback(cb, received);
@@ -199,6 +215,16 @@ h2_t *h2_create(SSL *ssl, connection_handler_t *handler, const char *ip) {
         return NULL;
     }
     return h;
+}
+
+// A stream without a response still waits for the end of its request.
+// So does a connection that has not yet opened its first stream.
+bool h2_overdue(const h2_t *h) {
+    uint64_t now = now_ms();
+    if (!h->opened && now - h->created > h->limit) return true;
+    for (const stream_t *st = h->streams; st; st = st->next)
+        if (!st->response.request && now - st->began > h->limit) return true;
+    return false;
 }
 
 void h2_drain(h2_t *h) {

@@ -165,8 +165,9 @@ Zircon closes idle keep-alive connections. It may interrupt longer downloads.
 Repeated signals may coalesce.
 
 `--health` enables /healthz (process) and /readyz (open root still accessible).
-`--metrics` enables /metrics for direct loopback clients. Deny external access
-at proxies. Counters cover completed responses, body bytes, compression,
+`--metrics` enables /metrics for direct loopback clients. Zircon refuses the
+request when it has a common proxy field such as X-Forwarded-For, Forwarded or Via.
+Deny external access at proxies. Counters cover completed responses, body bytes, compression,
 status classes, descriptor cache, connections and uptime. The histogram
 measures server processing through completion, excluding network receipt
 at the client. Scrapes include earlier operational requests. HTTP/2 timing

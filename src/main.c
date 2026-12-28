@@ -168,6 +168,9 @@ static bool set_option(server_config_t *cfg, const char *key, const char *value)
     } else if (!strcmp(key, "max_request_size")) {
         if (!parse_number(value, 256, 1048576, &n)) return false;
         cfg->max_request_size = n;
+    } else if (!strcmp(key, "max_client_connections")) {
+        if (!parse_number(value, 0, 10000, &n)) return false;
+        cfg->max_client_connections = n;
     } else if (!strcmp(key, "bind")) {
         struct in6_addr addr;
         int family = strchr(value, ':') ? AF_INET6 : AF_INET;
@@ -483,7 +486,8 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
     }
     server_config_t cfg = {
         .port = 8000, .bind_addr = "127.0.0.1", .root_dir = "www",
-        .connection_timeout = 30, .max_requests = 100, .max_request_size = 8192
+        .connection_timeout = 30, .max_requests = 100, .max_request_size = 8192,
+        .max_client_connections = 64
     };
     int workers = -1;
     if (argc == 2 && !strcmp(argv[1], "init")) {

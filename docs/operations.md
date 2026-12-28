@@ -8,7 +8,8 @@ web root directory itself because each handler keeps an open directory descripto
 
 Use `bin/zircon check --config conf/server.conf` before starting. The accepted
 limits are 1–65535 for port, 1–86400 seconds for timeout and 256–1048576 bytes
-for max_request_size. Zircon accepts IPv4 and IPv6 literals. Port auto uses a kernel-selected port. Unknown keys are errors.
+for max_request_size. max_client_connections accepts 0–10000 connections for each worker
+and remote client. The default is 64 and 0 removes the limit. Zircon accepts IPv4 and IPv6 literals. Port auto uses a kernel-selected port. Unknown keys are errors.
 The initial configuration uses the existing `www` directory.
 
 Use regular files below the root. Zircon does not follow symbolic links. Prepare

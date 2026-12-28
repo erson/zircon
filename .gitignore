@@ -61,3 +61,4 @@ integrations/vscode/*.vsix
 /demo
 /examples/.zircon-dist/
 /.venv/
+__pycache__/

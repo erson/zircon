@@ -4,6 +4,7 @@ import gzip
 import http.client
 import json
 import os
+import socket
 import subprocess
 import tempfile
 import time
@@ -128,3 +129,21 @@ with tempfile.TemporaryDirectory() as directory:
     responses = [json.loads(line) for line in (root / "requests.log").read_text().splitlines() if line.startswith("{")]
     assert {200, 206, 304, 404, 406, 416} <= {r["status"] for r in responses}
     assert all(r["duration_ms"] >= 0 for r in responses)
+    # A sender that adds one byte at a time must not hold a connection past the timeout.
+    with running("--timeout", "1") as (client, get):
+        slow = socket.create_connection(("127.0.0.1", client.port), timeout=2)
+        slow.sendall(b"GET / HTTP/1.1\r\nHost: x\r\nX-Slow: ")
+        try:
+            for _ in range(8):
+                time.sleep(.5)
+                slow.sendall(b"a")
+            # Activity never stopped, so only the request deadline can close it.
+            slow.sendall(b"\r\n\r\n")
+            assert slow.recv(16) == b"", "slow request got a response"
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        slow.close()
+        fresh = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+        fresh.request("GET", "/empty.txt")
+        assert fresh.getresponse().status == 200
+        fresh.close()

@@ -43,7 +43,7 @@ The standalone packed site executable does not include this interface.
 | Tool | Behavior |
 |---|---|
 | serve | Start or reuse one loopback preview. Changing the boolean live option restarts it and clears request history. |
-| inspect | Return the preview status and recent requests. The default limit is 20 requests. The maximum is 100. Zircon omits queries and headers. |
+| inspect | Return the preview status and recent requests. The default limit is 20 requests. The maximum is 100. Zircon omits queries and headers. It shows a path only for a 200, 206 or 304 response. Other requests show `<unlisted>`. |
 | stop | Stop this session's preview. Disconnecting also closes the preview's input pipe. |
 | doctor | Return counts, up to 50 errors and up to 50 warnings. Each finding contains at most 512 characters. |
 | snapshot | Use `list` without a name. For `create` or `info`, supply `name`. For `diff`, supply `name` and `other`. Zircon limits text to 16,384 characters. |

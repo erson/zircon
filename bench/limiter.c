@@ -11,7 +11,7 @@ int main(void) {
         clock_t start = clock();
         for (unsigned i = 0; i < 2000; i++) {
             char ip[46];
-            snprintf(ip, sizeof(ip), "2001:db8::%04x", (i * 37) % 2000);
+            snprintf(ip, sizeof(ip), "2001:db8:0:%x::1", (i * 37) % 2000);
             if (!rate_limiter_check(limiter, ip)) return 1;
         }
         printf("%.3f ms\n", 1000.0 * (clock() - start) / CLOCKS_PER_SEC);

@@ -4,6 +4,17 @@ All notable changes to the Zircon project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.2.2]
+
+### Security
+- Close a connection when its request does not arrive completely within the timeout.
+- Limit one remote client to 64 connections for each worker. Count an IPv6 /64 network as one client. Change the limit with `max_client_connections`.
+- Keep the rate limiter open to new clients when its table is full.
+- Refuse /metrics for requests with common proxy fields. Disable metrics in the sample production configuration.
+- Hide the paths of failed requests from the MCP `inspect` tool.
+- Build with stack protection, source fortification and position-independent code from the Makefile.
+- Add a security checks badge and record the results in the threat model.
+
 ## [1.2.1]
 
 ### Maintenance

@@ -29,6 +29,8 @@
 #define DEFAULT_READ_BUFFER_SIZE 8192
 #define DEFAULT_CONNECTION_TIMEOUT 30
 
+static uint64_t monotonic_ms(void);
+
 /* ── Connection State Machine ─────────────────────────────────── */
 
 typedef enum {
@@ -56,8 +58,10 @@ typedef struct {
     int file_fd;
     off_t file_offset;
     size_t file_end;
-    char client_ip[INET6_ADDRSTRLEN];
+    char client_ip[INET6_ADDRSTRLEN], client_key[INET6_ADDRSTRLEN];
     time_t last_activity;
+    uint64_t deadline_start;
+    bool receiving;
     bool keep_alive;
     bool head;
     const site_config_t *site;
@@ -87,6 +91,7 @@ struct connection_handler {
     unsigned active;
     uint64_t earliest;
     rate_limiter_t *rate_limiter;
+    int top;
     connection_t *connections[MAX_CONNECTIONS];
     time_t last_timeout_check;
 };
@@ -112,10 +117,12 @@ static connection_t *connection_create(socket_t fd, connection_handler_t *handle
     conn->handler = handler;
     conn->root_fd = handler->config.site_count ? -1 : handler->root_fd;
     conn->last_activity = time(NULL);
+    conn->deadline_start = monotonic_ms();
     conn->keep_alive = handler->config.keep_alive;
     conn->close_cb = close_cb;
     conn->close_cb_userdata = close_cb_userdata;
     strncpy(conn->client_ip, client_ip, sizeof(conn->client_ip) - 1);
+    rate_limit_key(conn->client_ip, conn->client_key);
 
     return conn;
 }
@@ -138,6 +145,7 @@ static void connection_destroy(connection_t *conn) {
 
 static void connection_reset(connection_t *conn) {
     conn->state = CONN_STATE_READING;
+    conn->receiving = false;
     conn->head = false;
     conn->site = NULL;
     conn->delay = 0;
@@ -328,6 +336,20 @@ static void live_html(connection_t *conn, size_t size) {
 
 /* ── HTTP Request Processing ──────────────────────────────────── */
 
+// Unlike http_header, this also finds a field with a value of any length.
+static bool has_field(const char *request, const char *name) {
+    size_t n = strlen(name);
+    const char *line = strstr(request, "\r\n");
+    while (line) {
+        line += 2;
+        const char *end = strstr(line, "\r\n");
+        if (!end || end == line) break;
+        if ((size_t)(end - line) > n && line[n] == ':' && !strncasecmp(line, name, n)) return true;
+        line = end;
+    }
+    return false;
+}
+
 static void process_request(connection_t *conn, size_t header_size) {
     http_request_t req;
 
@@ -448,7 +470,11 @@ static void process_request(connection_t *conn, size_t header_size) {
         return;
     }
     if (cfg->metrics && !strcmp(path, "/metrics")) {
-        if (strcmp(conn->client_ip, "::1") && strcmp(conn->client_ip, "127.0.0.1")) {
+        // A local reverse proxy makes each remote client look like loopback.
+        if ((strcmp(conn->client_ip, "::1") && strcmp(conn->client_ip, "127.0.0.1")) ||
+            has_field(conn->read_buf, "X-Forwarded-For") || has_field(conn->read_buf, "Forwarded") ||
+            has_field(conn->read_buf, "Via") || has_field(conn->read_buf, "X-Real-IP") ||
+            has_field(conn->read_buf, "X-Forwarded-Host") || has_field(conn->read_buf, "X-Forwarded-Proto")) {
             send_error_response(conn, 403, "Forbidden");
             return;
         }
@@ -628,6 +654,7 @@ static void close_connection(connection_handler_t *handler,
     close(fd);
     handler->active--;
     handler->connections[fd] = NULL;
+    while (handler->top > 0 && !handler->connections[handler->top - 1]) handler->top--;
 }
 
 static const char *request_method(const connection_t *conn) {
@@ -749,6 +776,7 @@ static void on_connection_event(event_loop_t *loop, socket_t fd,
 
 #ifdef ZIRCON_TLS
     int tls_rc = 0;
+    bool fresh = false;
     if (conn->ssl) {
         ERR_clear_error();
         if (!conn->handshake) {
@@ -761,11 +789,13 @@ static void on_connection_event(event_loop_t *loop, socket_t fd,
                 return;
             }
             conn->handshake = true;
+            fresh = true;
             const unsigned char *selected;
             unsigned int len;
             SSL_get0_alpn_selected(conn->ssl, &selected, &len);
             if (len == 2 && !memcmp(selected, "h2", 2)) {
-                conn->h2 = h2_create(conn->ssl, handler, conn->client_ip);
+                conn->h2 = h2_create(conn->ssl, handler, conn->client_ip,
+                                     (uint64_t)handler->config.connection_timeout * 1000);
                 if (!conn->h2) { close_connection(handler, loop, conn); return; }
             }
             events = EVENT_READ;
@@ -787,7 +817,16 @@ static void on_connection_event(event_loop_t *loop, socket_t fd,
 #ifdef ZIRCON_TLS
         if (conn->ssl) {
             n = SSL_read(conn->ssl, conn->read_buf + conn->read_len, (int)remaining);
-            if (n <= 0) { tls_rc = (int)n; goto tls_retry; }
+            if (n <= 0) {
+                // A partial TLS record starts the request deadline. The read that
+                // follows the handshake can find no data at all.
+                if (!conn->receiving && !fresh) {
+                    conn->receiving = true;
+                    conn->deadline_start = monotonic_ms();
+                }
+                tls_rc = (int)n;
+                goto tls_retry;
+            }
         } else
 #endif
         n = read(fd, conn->read_buf + conn->read_len, remaining);
@@ -798,6 +837,17 @@ static void on_connection_event(event_loop_t *loop, socket_t fd,
             return;
         }
 
+        // Slow senders refresh last_activity. Measure the whole request from its first byte.
+        uint64_t arrived = monotonic_ms();
+        if (!conn->receiving) {
+            conn->receiving = true;
+            conn->deadline_start = arrived;
+        }
+        // The periodic check can run after the last bytes arrive.
+        if (arrived - conn->deadline_start > (uint64_t)handler->config.connection_timeout * 1000) {
+            close_connection(handler, loop, conn);
+            return;
+        }
         conn->read_len += n;
         conn->read_buf[conn->read_len] = '\0';
 
@@ -986,6 +1036,19 @@ void connection_handler_accept(connection_handler_t *handler,
 
     if (zircon_set_nonblocking(client_fd) < 0) { close(client_fd); return; }
 
+    // One remote client must not hold every descriptor. A local proxy is exempt.
+    unsigned limit = handler->config.max_client_connections;
+    if (limit && handler->active >= limit &&
+        strcmp(client_ip, "127.0.0.1") && strcmp(client_ip, "::1")) {
+        char key[INET6_ADDRSTRLEN];
+        unsigned held = 0;
+        if (strlen(client_ip) >= sizeof(key)) { close(client_fd); return; }
+        rate_limit_key(client_ip, key);
+        for (int i = 0; i < handler->top && held < limit; i++)
+            if (handler->connections[i] && !strcmp(handler->connections[i]->client_key, key)) held++;
+        if (held >= limit) { close(client_fd); return; }
+    }
+
     // Separate header and sendfile writes can stall on delayed ACKs.
     if (handler->config.keep_alive) {
         int yes = 1;
@@ -1009,6 +1072,7 @@ void connection_handler_accept(connection_handler_t *handler,
 #endif
     handler->active++;
     handler->connections[client_fd] = conn;
+    if (client_fd >= handler->top) handler->top = client_fd + 1;
     if (handler->config.metrics) metrics_connection(true, handler->active == 1);
 
     if (event_loop_add(loop, client_fd, EVENT_READ, on_connection_event, handler) < 0)
@@ -1033,6 +1097,7 @@ void connection_handler_check_timeouts(connection_handler_t *handler,
     if (!check_idle && (!handler->earliest || ms < handler->earliest)) return;
     handler->last_timeout_check = now;
     handler->earliest = 0;
+    uint64_t clock = monotonic_ms(), allowed = (uint64_t)handler->config.connection_timeout * 1000;
 
     for (int i = 0; i < MAX_CONNECTIONS; i++) {
         connection_t *conn = handler->connections[i];
@@ -1047,7 +1112,14 @@ void connection_handler_check_timeouts(connection_handler_t *handler,
         }
         if (conn->resume_ms && (!handler->earliest || conn->resume_ms < handler->earliest))
             handler->earliest = conn->resume_ms;
-        if (check_idle && !conn->resume_ms && now - conn->last_activity > handler->config.connection_timeout) {
+        bool overdue = conn->state == CONN_STATE_READING && conn->receiving &&
+                       clock - conn->deadline_start > allowed;
+#ifdef ZIRCON_TLS
+        if (conn->ssl && !conn->handshake && clock - conn->deadline_start > allowed) overdue = true;
+        if (conn->h2 && h2_overdue(conn->h2)) overdue = true;
+#endif
+        if (check_idle && !conn->resume_ms &&
+            (now - conn->last_activity > handler->config.connection_timeout || overdue)) {
             close_connection(handler, loop, conn);
         }
     }

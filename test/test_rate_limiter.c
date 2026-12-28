@@ -289,17 +289,57 @@ TEST(rate_limiter_capacity) {
         ASSERT_TRUE(limiter != NULL);
         for (unsigned i = 0; i < 10000; i++) {
             char ip[46];
-            snprintf(ip, sizeof(ip), "2001:db8::%04x", i);
+            snprintf(ip, sizeof(ip), "2001:db8:0:%x::1", i);
             ASSERT_TRUE(rate_limiter_check(limiter, ip));
         }
-        ASSERT_TRUE(rate_limiter_check(limiter, "2001:db8::ffff") == expired);
-        ASSERT_TRUE(rate_limiter_check(limiter, "2001:db8::1234") == expired);
+        // A full table accepts a new client. The newest client keeps its limit.
+        ASSERT_TRUE(rate_limiter_check(limiter, "2001:db8:1:ffff::1"));
+        ASSERT_TRUE(rate_limiter_check(limiter, "2001:db8:1:ffff::2") == expired);
+        ASSERT_TRUE(rate_limiter_check(limiter, "2001:db8:0:270f::9") == expired);
         rate_limiter_destroy(limiter);
     }
     return true;
 }
 
 /* Test runner */
+/* Addresses in one IPv6 /64 share a limit */
+TEST(rate_limiter_ipv6_network) {
+    rate_limit_config_t config = {.requests_per_second = 2, .burst_size = 2, .window_seconds = 60};
+    rate_limiter_t *limiter = rate_limiter_create(&config);
+    ASSERT_TRUE(limiter != NULL);
+    ASSERT_TRUE(rate_limiter_check(limiter, "2001:db8:1:2::1"));
+    ASSERT_TRUE(rate_limiter_check(limiter, "2001:db8:1:2::2"));
+    ASSERT_FALSE(rate_limiter_check(limiter, "2001:db8:1:2:ffff::3"));
+    ASSERT_TRUE(rate_limiter_check(limiter, "2001:db8:1:3::1"));
+    char key[46];
+    rate_limit_key("::ffff:192.0.2.7", key);
+    ASSERT_TRUE(strcmp(key, "::ffff:192.0.2.7") == 0);
+    rate_limiter_destroy(limiter);
+    return true;
+}
+
+/* A full table replaces its oldest client and keeps the limits of the others */
+TEST(rate_limiter_full_table) {
+    rate_limit_config_t config = {.requests_per_second = 1, .burst_size = 1, .window_seconds = 60};
+    rate_limiter_t *limiter = rate_limiter_create(&config);
+    ASSERT_TRUE(limiter != NULL);
+    char ip[32];
+    for (int i = 0; i < 10000; i++) {
+        snprintf(ip, sizeof(ip), "10.%d.%d.%d", i / 65536, (i / 256) % 256, i % 256);
+        ASSERT_TRUE(rate_limiter_check(limiter, ip));
+    }
+    ASSERT_TRUE(rate_limiter_check(limiter, "172.16.0.1"));
+    ASSERT_FALSE(rate_limiter_check(limiter, "172.16.0.1"));
+    ASSERT_TRUE(rate_limiter_check(limiter, "9.9.9.9"));
+    ASSERT_FALSE(rate_limiter_check(limiter, "172.16.0.1"));
+    /* A new client that sorts first must not lose its window at the next insertion */
+    ASSERT_TRUE(rate_limiter_check(limiter, "1.0.0.1"));
+    ASSERT_TRUE(rate_limiter_check(limiter, "1.0.0.2"));
+    ASSERT_FALSE(rate_limiter_check(limiter, "1.0.0.1"));
+    rate_limiter_destroy(limiter);
+    return true;
+}
+
 int main(void) {
     printf("Running Rate Limiter tests...\n\n");
     
@@ -328,6 +368,8 @@ int main(void) {
     RUN_TEST(rate_limiter_config_edge_cases);
     RUN_TEST(rate_limiter_concurrent_simulation);
     RUN_TEST(rate_limiter_capacity);
+    RUN_TEST(rate_limiter_ipv6_network);
+    RUN_TEST(rate_limiter_full_table);
     
     printf("\nRate Limiter Tests Summary:\n");
     printf("Failed: %d\n", failed);

@@ -1,11 +1,15 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -pedantic -I./include
 DEBUG ?= 0
+# Distributions can already define _FORTIFY_SOURCE. It needs optimization.
+FORTIFY = -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2
+HARDEN_CFLAGS ?= -fstack-protector-strong -fPIE
+CFLAGS += $(HARDEN_CFLAGS)
 
 ifeq ($(DEBUG), 1)
     CFLAGS += -g -O0 -DDEBUG
 else
-    CFLAGS += -O2 -DNDEBUG
+    CFLAGS += -O2 -DNDEBUG $(FORTIFY)
 endif
 
 LDFLAGS = -lpthread
@@ -17,6 +21,7 @@ endif
 ifeq ($(UNAME_S),Linux)
     PLATFORM = linux
     CFLAGS += -D_GNU_SOURCE
+    LDFLAGS += -pie -Wl,-z,relro,-z,now
 endif
 ifeq ($(UNAME_S),FreeBSD)
     PLATFORM = freebsd
@@ -226,7 +231,7 @@ strict:
 	$(MAKE) CFLAGS="$(CFLAGS) -Werror" all
 
 sanitize: setup
-	$(CC) $(CFLAGS) -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all $(SRCS) $(PLATFORM_SRCS) $(LDFLAGS) -o bin/zircon-san
+	$(CC) $(filter-out -D_FORTIFY_SOURCE=2,$(CFLAGS)) -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all $(SRCS) $(PLATFORM_SRCS) $(LDFLAGS) -o bin/zircon-san
 	ZIRCON_BIN=bin/zircon-san python3 test/http_live.py
 
 FUZZ_CC ?= clang

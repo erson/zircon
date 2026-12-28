@@ -2,7 +2,14 @@
 
 # Zircon
 
+[![Security checks: Claude Mythos 5.2](docs/security-badge.svg)](docs/threat-model.md#security-checks)
+
 **Preview, inspect and package websites from your terminal.**
+
+> Security checks for this repository are done with Claude Mythos 5.2. The model
+> reads the code, tests the running server and records its findings in the
+> [threat model](docs/threat-model.md#security-checks). These checks do not
+> replace an independent audit.
 
 Share a static site with a teammate as one executable. A coding agent can
 start a local preview, check links and stop its own server.

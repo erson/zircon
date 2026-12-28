@@ -16,6 +16,8 @@
 		output stdout
 		format json
 	}
+	@metrics path /metrics
+	respond @metrics 404
 	reverse_proxy {$ZIRCON_UPSTREAMS:127.0.0.1:8000} {
 		lb_policy round_robin
 		fail_duration 10s
