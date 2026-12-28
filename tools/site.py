@@ -9,11 +9,12 @@ import subprocess
 import sys
 import zlib
 from html.parser import HTMLParser
+from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urljoin, urlsplit
 
-ASSETS = set("html htm css js txt ico png jpg jpeg gif webp svg woff woff2 ttf eot json xml pdf zip".split())
+ASSETS = set("html htm css js mjs wasm webmanifest txt ico png jpg jpeg gif webp svg woff woff2 ttf eot json xml pdf zip".split())
 TOOLS = Path(__file__).resolve().parent
 
 
@@ -64,6 +65,7 @@ class Links(HTMLParser):
         super().__init__()
         self.urls = []
         self.features = set()
+        self.missing_alt = []
         self.base = None
         self.in_title = False
 
@@ -79,8 +81,10 @@ class Links(HTMLParser):
         values = dict(attrs)
         if tag == 'html' and values.get('lang'):
             self.features.add('lang')
-        if tag == 'meta' and values.get('name') == 'viewport' and values.get('content'):
-            self.features.add('viewport')
+        if tag == 'meta' and (values.get('content') or '').strip():
+            self.features.add((values.get('name') or values.get('property') or '').lower())
+        if tag == 'img' and 'alt' not in values and values.get('role') not in ('none', 'presentation') and values.get('aria-hidden') != 'true':
+            self.missing_alt.append(self.getpos()[0])
         if tag == 'title':
             self.in_title = True
         if tag == 'link' and 'icon' in (values.get('rel') or '').split():
@@ -174,7 +178,8 @@ def doctor(files, errors, args):
                 with path.open('rb') as src:
                     count = sum(len(compressor.compress(b)) for b in iter(lambda: src.read(131072), b''))
                 estimate = min(size, count + len(compressor.flush()))
-                warnings.append(f'Missing fresh compression: {name}')
+                if estimate < size:
+                    warnings.append(f'Missing fresh compression: {name} (save {size-estimate} bytes with gzip)')
         compressed += estimate
         if suffix == 'css':
             urls = css_links(path.read_text(encoding='utf-8', errors='replace'))
@@ -183,7 +188,9 @@ def doctor(files, errors, args):
             parser = Links()
             parser.feed(path.read_text(encoding='utf-8', errors='replace'))
             parser.close()
-            for feature in ('title', 'lang', 'viewport', 'favicon'):
+            for line in parser.missing_alt:
+                warnings.append(f'Missing image alt attribute: {name}:{line}')
+            for feature in ('title', 'lang', 'viewport', 'favicon', 'description', 'og:title', 'og:image', 'og:description'):
                 if feature not in parser.features and not (feature == 'favicon' and 'favicon.ico' in files):
                     warnings.append(f'Missing {feature}: {name}')
             urls, base_href = parser.urls, parser.base or ''
@@ -198,7 +205,11 @@ def doctor(files, errors, args):
                 continue
             if target.scheme or target.netloc:
                 continue
-            dest = target.path.lstrip('/') or 'index.html'
+            dest = target.path.lstrip('/')
+            if not dest or dest.endswith('/'):
+                dest += 'index.html'
+            elif not Path(dest).suffix and dest + '.html' in files:
+                dest += '.html'
             if not dest.isascii() or " " in dest or dest not in files or Path(dest).suffix.lower()[1:] not in ASSETS:
                 broken += 1
                 errors.append(f'Broken link in {name}:{line}: {url}')
@@ -209,10 +220,33 @@ def doctor(files, errors, args):
         for name in sorted(files.keys() - referenced):
             if Path(name).suffix.lower() in ('.css', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.woff', '.woff2'):
                 warnings.append(f'No static reference found, verify usage: {name}')
+    report = dict(files=len(files), valid_links=links, broken_links=broken,
+                  bytes=total, estimated_compressed_bytes=compressed,
+                  errors=errors, warnings=warnings)
+    if args.report:
+        folder = args.report.resolve()
+        if folder == args.root.resolve() or args.root.resolve() in folder.parents:
+            raise ValueError('Choose a report directory outside the public site')
+        folder.mkdir(parents=True, exist_ok=True)
+        findings = ''.join(f'<h2>{key.title()} ({len(report[key])})</h2><ul>' +
+                           ''.join(f'<li>{escape(item)}</li>' for item in report[key]) + '</ul>'
+                           for key in ('errors', 'warnings'))
+        page = ('<!doctype html><html lang="en"><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                '<title>Zircon Doctor</title><style>body{max-width:54rem;margin:5% auto;'
+                'padding:1rem;font:1rem/1.6 system-ui;color:#073b32;overflow-wrap:anywhere}'
+                'li{border-top:1px solid #bdccc4;padding:.5rem}</style><h1>Zircon Doctor</h1>'
+                f'<p>{len(files)} files · {links} valid links · {broken} broken · '
+                f'{total-compressed} bytes estimated savings</p>{findings}</html>')
+        for ext, content in [('html', page), ('json', json.dumps(report, indent=2))]:
+            with TemporaryDirectory(dir=folder) as tmp:
+                staged = Path(tmp) / 'report'
+                staged.write_text(content + '\n', encoding='utf-8')
+                staged.replace(folder / f'zircon.{ext}')
+        if not args.json:
+            print(f'Reports: {folder}/zircon.html and zircon.json')
     if args.json:
-        print(json.dumps(dict(files=len(files), valid_links=links, broken_links=broken,
-                              bytes=total, estimated_compressed_bytes=compressed,
-                              errors=errors, warnings=warnings)))
+        print(json.dumps(report))
     else:
         print(f'Zircon Doctor   {len(files)} files   {links} valid links   {broken} broken')
         for warning in warnings:
@@ -220,7 +254,8 @@ def doctor(files, errors, args):
         for error in errors:
             print('x', error, file=sys.stderr)
         print(f'{total} bytes, estimated compressed {compressed} bytes, savings {total-compressed} bytes')
-    return int(bool(errors or (args.strict and warnings)))
+    return int(len(errors) > args.max_errors or (args.strict and bool(warnings)) or
+               (args.max_warnings is not None and len(warnings) > args.max_warnings))
 
 
 def pack(files, output):
@@ -266,11 +301,19 @@ def main():
         sub = commands.add_parser(command)
         sub.add_argument('root', type=Path)
         if command == 'doctor':
-            sub.add_argument('--json', action='store_true')
-            sub.add_argument('--strict', action='store_true')
+            sub.add_argument('--json', action='store_true', help='Print machine-readable findings')
+            sub.add_argument('--report', nargs='?', const=Path('zircon-report'), type=Path,
+                             metavar='DIR', help='Save HTML and JSON outside the site (default: zircon-report)')
+            sub.add_argument('--max-warnings', type=int, help='Fail above this warning count')
+            sub.add_argument('--max-errors', default=0, type=int, help='Fail above this error count (default: 0)')
+            sub.add_argument('--strict', action='store_true', help='Fail on any warning or error')
         if command == 'pack':
             sub.add_argument('-o', required=True, type=Path)
     sys.path.insert(0, str(TOOLS))
+    import integrations
+    integrations.register(commands)
+    import preview
+    preview.register(commands)
     import history
     import benchmark
     benchmark.register(commands)
@@ -279,6 +322,20 @@ def main():
     mcp.add_argument('root', type=Path, help='Trusted public site directory')
     mcp.add_argument('--allow-rollback', action='store_true', help='Permit explicit rollback commits')
     args = parser.parse_args()
+    if args.cmd == 'doctor':
+        if args.max_errors < 0 or (args.max_warnings is not None and args.max_warnings < 0):
+            parser.error('Thresholds cannot be negative')
+        if args.strict:
+            args.max_errors = 0
+    if args.cmd == 'setup':
+        if not args.dry_run:
+            try:
+                import mcp_server
+            except ModuleNotFoundError as error:
+                raise ValueError("MCP SDK missing. Set ZIRCON_MCP_PYTHON to a Python with mcp>=1.26,<2 installed.") from error
+        return integrations.run(args)
+    if args.cmd in ('preview', 'worktrees'):
+        return preview.run(args)
     if args.cmd == 'mcp':
         try:
             import mcp_server

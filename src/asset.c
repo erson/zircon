@@ -13,7 +13,7 @@ bool is_allowed_file_type(const char *path) {
     if (!ext) return false;
 
     const char *allowed[] = {
-        ".html", ".htm", ".css", ".js", ".txt", ".ico",
+        ".html", ".htm", ".css", ".js", ".mjs", ".wasm", ".webmanifest", ".txt", ".ico",
         ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg",
         ".woff", ".woff2", ".ttf", ".eot", ".json", ".xml",
         ".pdf", ".zip", NULL

@@ -467,6 +467,11 @@ static void process_request(connection_t *conn, size_t header_size) {
         memory_response(conn, 200, "text/plain", version, strlen(version));
         return;
     }
+    char index_path[sizeof(req.path) + sizeof("index.html")];
+    if (path[strlen(path) - 1] == '/') {
+        snprintf(index_path, sizeof(index_path), "%sindex.html", path);
+        path = index_path;
+    }
     const char *leaf = strrchr(path, '/');
     bool route = leaf && !strchr(leaf, '.') && (clean_urls || spa);
     if (!route && !is_allowed_file_type(path)) {

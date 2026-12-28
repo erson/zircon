@@ -228,3 +228,26 @@ exchange. Inspect any recovery directories left after interruption.
 Prune only removes old manifests and unreferenced objects. It never
 removes recovery trees. Budget for a complete extra copy during rollback.
 Keep a separate backup for storage loss and concurrent writer failures.
+
+## Build discovery
+
+`zircon preview [PROJECT]` serves an existing build, opens a browser and
+watches files. It never runs a build script. Use --no-open, --port,
+--spa or --no-spa to override defaults. Vite and Vue use dist, React uses
+build or dist, Flutter Web uses build/web, Astro uses dist, Next.js static
+exports use out and Hugo uses public. Client-side apps default to SPA routing.
+Detection uses conventional project markers, not custom output paths.
+For a custom location use `zircon ./path/to/output --live --port auto`.
+
+`zircon worktrees` discovers built Git checkouts. Each child listens on its
+own kernel-assigned loopback port. Browser-friendly branch labels are sanitized
+and deduplicated. Use the printed numeric URL where .localhost does not resolve.
+URLs change between runs. Ctrl+C closes the children.
+
+`zircon doctor dist --report` writes zircon-report/zircon.html and zircon.json.
+Specify a different directory after --report to change the destination.
+Existing files with these names are replaced. Reports belong outside the site.
+Errors fail by default. Use --strict for warnings too, or set --max-warnings
+and --max-errors to explicit counts. Missing metadata is a warning. Unreferenced
+static files are candidates for review, not safe deletions. JavaScript references
+are not evaluated. Checks cover static markup, not runtime accessibility.

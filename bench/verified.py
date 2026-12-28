@@ -22,8 +22,10 @@ def trial(port, path, expected, count):
             for _ in range(count//8):
                 c.request('GET', path, headers={} if reuse else {'Connection':'close'})
                 r = c.getresponse()
-                if r.status != 200 or r.read() != expected or r.will_close == reuse:
+                if r.status != 200 or r.read() != expected or (reuse and r.will_close):
                     raise RuntimeError('Invalid response, discarding run')
+                if not reuse:
+                    c.close()
         finally:
             c.close()
     start = time.monotonic()

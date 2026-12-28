@@ -2,47 +2,89 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Zircon · Server guide</title>
+<title>Zircon — Preview, inspect and package websites from your terminal</title>
+<meta name="description" content="Run a local static site, check its links and turn the build into an executable.">
+<meta property="og:title" content="Zircon CLI">
+<meta property="og:description" content="Preview, inspect and package websites from your terminal.">
+<meta property="og:image" content="zircon.svg">
 <link rel="stylesheet" href="guide.css">
 <link rel="icon" href="zircon.svg">
-<header><img src="zircon.svg" width="44" height="44" alt="">Zircon
-<a href="https://github.com/erson/zircon">GitHub ↗</a></header>
-<main>
-<p class="tag">C &nbsp; / &nbsp; HTTP 1.1 &nbsp; / &nbsp; Experimental</p>
-<h1>Serve your first file</h1>
-<p>Start in the repository root on Linux or macOS with a C compiler and Make. The server listens on loopback by default.</p>
-<pre><code>make
-bin/zircon check --config conf/server.conf
-bin/zircon serve --root www --keep-alive</code></pre>
-<h2>Preview edits</h2>
-<pre><code>bin/zircon docs/site --live --open --port auto
-bin/zircon doctor docs/site --json
-bin/zircon bench docs/site --duration 5s --connections 8</code></pre>
-<p>Use one server at a time. The first command selects a free loopback port. Save guide.css to replace the stylesheet while keeping page state. HTML edits refresh the page. Add <code>--inspect</code> to see completed requests and enter <code>p</code> to pause.</p>
-<h2>Save a version</h2>
-<pre><code>bin/zircon snapshot create --root docs/site --name draft
-bin/zircon snapshot list --root docs/site
-bin/zircon rollback draft --root docs/site --dry-run</code></pre>
-<p>Keep the private sibling history outside public roots. Stop writers before restoring. Reload the server after directory exchange.</p>
-<h2>Choose a listener</h2>
-<p>Pass <code>--bind ::1</code> for IPv6 loopback. The optional <code>make tls</code> target needs OpenSSL and nghttp2. Use <code>bin/zircon-tls</code> with <code>--cert</code> and <code>--key</code> for experimental HTTP/2.</p>
-<h2>Serve a frontend build</h2>
-<pre><code>bin/zircon serve --root dist --clean-urls --spa</code></pre>
-<p>For <code>/about</code>, Zircon tries <code>about.html</code> before the SPA entry point. Missing scripts still return 404. Add <code>404.html</code> to customize that page.</p>
-<p>Enable <code>--immutable</code> only for versioned builds. Names such as <code>app.12ab34cd.js</code> then get a one-year cache lifetime.</p>
-<h2>Request part of a file</h2>
-<p>Open another terminal. Expect a 206 response and the first eight bytes of the home page.</p>
-<pre><code>curl -i -r 0-7 http://127.0.0.1:8000/</code></pre>
-<h2>Prepare compressed copies</h2>
-<p>Keep the original. Regenerate the copies whenever it changes. The server selects an available format using Accept-Encoding.</p>
-<pre><code>gzip -c www/index.html &gt; www/index.html.gz
-brotli -c www/index.html &gt; www/index.html.br</code></pre>
-<h2>Choose a backend</h2>
-<p>macOS uses kqueue. Linux uses epoll. With liburing development headers installed on Linux, run <code>make uring</code> to build and test <code>bin/zircon-uring</code>.</p>
-<h2>Check a change</h2>
-<pre><code>make strict
-make test
-make sanitize</code></pre>
-<p>Use Ctrl+C to stop the server. See the <a href="https://github.com/erson/zircon/blob/main/README.md">project guide</a> for TLS, packaging and operational limits.</p>
+<script defer src="demo.js"></script>
+<header><a href="#top" class="brand"><img src="zircon.svg" width="37" height="37" alt="">Zircon CLI</a>
+<nav><a href="#guide">Guide</a><a href="#benchmarks">Benchmarks</a><a href="#downloads">Downloads</a><a href="https://github.com/erson/zircon">GitHub ↗</a></nav></header>
+<main id="top">
+<section class="hero">
+<div><h1>Preview, inspect and package websites <em>from your terminal.</em></h1>
+<p>Give a teammate a working website in one executable. Check the build locally or let a coding agent inspect it over MCP.</p>
+<button id="copy" type="button"><b>Copy</b><code>git clone https://github.com/erson/zircon.git &amp;&amp; cd zircon &amp;&amp; make</code><span aria-hidden="true">⧉</span></button>
+<small id="notice" role="status">Build from source · macOS and Linux</small></div>
+<div class="terminal" aria-label="Interactive example transcripts">
+<div class="controls"><button aria-pressed="true">Pack</button><button aria-pressed="false">Preview</button><button aria-pressed="false">Doctor</button></div>
+<svg viewBox="0 0 120 136" aria-hidden="true"><path d="M60 3 116 35V100L60 133 4 100V35Z M4 35 60 68 116 35 M60 68V133"/></svg>
+<pre id="session" aria-live="polite">$ zircon pack examples/dist -o postcard
+Packed 3 files into postcard
+
+$ ./postcard --port 8080
+Zircon   http://127.0.0.1:8080</pre>
+<div class="prompt"><span>$</span> <span class="cursor"></span></div>
+<div class="controls bottom"><span>Example session</span><button id="replay">Replay ↻</button></div>
+</div>
+</section>
+<div class="columns">
+<section id="guide">
+<h2>Get started</h2>
+<p>Run these commands from a built checkout. Use a public output folder, never a private repository.</p>
+<details><summary>Build the CLI</summary>
+<p>Use Make and a C compiler. Site tools use Python 3.10 or later. Pack needs a compiler and zlib headers.</p>
+<pre>make
+export PATH="$PWD/bin:$PATH"
+zircon --version</pre></details>
+<details><summary>Pack a website</summary>
+<p>Build once, then move the executable to a compatible machine. It extracts the site into a temporary directory. Keep secrets out of the build.</p>
+<pre>zircon pack examples/dist -o postcard
+./postcard --port 8080</pre>
+<p>Visit http://127.0.0.1:8080 and stop with Ctrl+C. Pick a new output name if the file already exists.</p></details>
+<details><summary>Preview a build</summary>
+<pre>zircon preview examples --no-open</pre>
+<p>Open the printed URL. Edit style.css to see the change. Omit --no-open to launch a browser. Use zircon worktrees for multiple built branches.</p></details>
+<details><summary>Inspect requests and links</summary>
+<pre>zircon doctor examples/dist --report
+zircon examples/dist --inspect --port auto</pre>
+<p>Open the URL, then enter q in the terminal to quit. Find the HTML and JSON findings in zircon-report.</p></details>
+<details id="mcp"><summary>Connect an MCP client</summary>
+<p>After building, install the optional SDK outside the site. Run setup from the client project. Choose codex, claude, cursor, opencode or vscode.</p>
+<pre>python3 -m venv .venv
+.venv/bin/python -m pip install 'mcp&gt;=1.26,&lt;2'
+export ZIRCON_MCP_PYTHON="$PWD/.venv/bin/python"
+bin/zircon setup codex --root examples/dist</pre>
+<p>Restart the client and review permissions. Ask it to serve the site, check links and stop. <a href="https://github.com/erson/zircon/blob/main/docs/mcp.md">MCP guide ↗</a></p></details>
+<p><a href="https://github.com/erson/zircon/blob/main/docs/guide.md">Operator guide ↗</a></p>
+</section>
+<div>
+<section id="benchmarks">
+<h2>Local benchmark</h2>
+<p>Median requests per second, fresh loopback connections. Higher is faster for this workload.</p>
+<div class="bars">
+<div>Zircon <b>7,911</b><meter min="0" max="8500" value="7911"></meter></div>
+<div>Caddy <b>6,926</b><meter min="0" max="8500" value="6926"></meter></div>
+<div>Static Web Server <b>8,104</b><meter min="0" max="8500" value="8104"></meter></div>
+<div>miniserve <b>7,806</b><meter min="0" max="8500" value="7806"></meter></div>
+</div>
+<details><summary>Reproduce the comparison</summary>
+<p>Apple M4 Max · macOS 27.3 arm64 · Python 3.12.13. Zircon 1.2.0 development build, Caddy 2.11.9, Static Web Server 2.44.4 and miniserve 0.35.0. Install the comparison tools on PATH.</p>
+<pre>make strict
+python3 bench/compare-local.py</pre>
+<p>Three trials of 2,000 GETs with eight clients and a 16 KiB file. Every response checked. The client can limit throughput. <a href="https://github.com/erson/zircon/blob/main/docs/evidence/terminal-comparison.txt">Commands and raw results ↗</a></p></details>
+<details><summary>Which tool fits?</summary>
+<p>Use Zircon to check and package a build. Caddy handles automatic HTTPS and modern HTTP protocols. Static Web Server focuses on lightweight cross-platform hosting. miniserve offers uploads and QR file sharing. Portless assigns stable names to dev servers. Agent Browser automates browser interaction.</p></details>
+</section>
+<section id="downloads"><h2>Downloads</h2>
+<p id="release">Build from source until release assets are available.</p>
+<ul><li data-id="macos-arm64">macOS · Apple silicon</li><li data-id="linux-arm64">Linux · ARM64</li><li data-id="linux-x64">Linux · x64</li></ul>
+<a href="https://github.com/erson/zircon/blob/main/CHANGELOG.md">Changelog ↗</a> &nbsp; <a href="https://github.com/erson/zircon/releases">GitHub Releases ↗</a>
+</section>
+</div>
+</div>
 </main>
+<footer>Experimental developer tool · MIT license <a href="#top">Back to top ↑</a></footer>
 </html>

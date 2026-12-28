@@ -74,6 +74,9 @@ const char *http_get_mime_type(const char *path) {
     if (strcasecmp(ext, "zip") == 0)
         return "application/zip";
 
+    if (!strcasecmp(ext, "mjs")) return "application/javascript";
+    if (!strcasecmp(ext, "wasm")) return "application/wasm";
+    if (!strcasecmp(ext, "webmanifest")) return "application/manifest+json";
     if (!strcasecmp(ext, "woff")) return "font/woff";
     if (!strcasecmp(ext, "woff2")) return "font/woff2";
     if (!strcasecmp(ext, "ttf")) return "font/ttf";

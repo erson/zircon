@@ -1,0 +1,25 @@
+macOS-27.3-arm64-arm-64bit 3.12.13
+zircon 1.2.0
+bin/zircon --port {port} --root {root}
+{"requests": 2000, "errors": 0, "rps": 8464.891861222692}
+{"requests": 2000, "errors": 0, "rps": 7556.224220516559}
+{"requests": 2000, "errors": 0, "rps": 7911.243756468996}
+ median 7911
+v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=
+caddy file-server --listen 127.0.0.1:{port} --root {root}
+{"requests": 2000, "errors": 0, "rps": 6542.307390806058}
+{"requests": 2000, "errors": 0, "rps": 6925.639409231179}
+{"requests": 2000, "errors": 0, "rps": 7153.105678286674}
+ median 6926
+Version:      2.44.4
+static-web-server --host 127.0.0.1 --port {port} --root {root}
+{"requests": 2000, "errors": 0, "rps": 8103.653834913452}
+{"requests": 2000, "errors": 0, "rps": 8669.633848904496}
+{"requests": 2000, "errors": 0, "rps": 7891.485508057303}
+ median 8104
+miniserve 0.35.0
+miniserve --interfaces 127.0.0.1 --port {port} {root}
+{"requests": 2000, "errors": 0, "rps": 7806.274283614827}
+{"requests": 2000, "errors": 0, "rps": 8155.6034662508155}
+{"requests": 2000, "errors": 0, "rps": 7656.381592769677}
+ median 7806
