@@ -456,7 +456,8 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         if (argc > 3 || (argc == 3 && !parse_number(argv[2], 2, INT_MAX, &pid))) goto invalid;
         return control_reload(pid);
     }
-    if (argc > 1 && (!strcmp(argv[1], "share") || !strcmp(argv[1], "record") || !strcmp(argv[1], "replay") || !strcmp(argv[1], "setup") || !strcmp(argv[1], "preview") || !strcmp(argv[1], "worktrees") ||
+    if (argc > 1 && (!strcmp(argv[1], "share") || !strcmp(argv[1], "record") || !strcmp(argv[1], "replay") ||
+                     !strcmp(argv[1], "setup") || !strcmp(argv[1], "preview") || !strcmp(argv[1], "worktrees") ||
                      !strcmp(argv[1], "mcp") || !strcmp(argv[1], "bench") || !strcmp(argv[1], "snapshot") || !strcmp(argv[1], "rollback") ||
                      !strcmp(argv[1], "doctor") || !strcmp(argv[1], "pack"))) {
         char exe[PATH_MAX], script[PATH_MAX];
@@ -475,7 +476,8 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         strcat(script, "/zircon-tools/site.py");
         char **args = calloc(argc + 3, sizeof(*args));
         if (!args) return 1;
-        char *python = (!strcmp(argv[1], "mcp") || !strcmp(argv[1], "setup")) ? getenv("ZIRCON_MCP_PYTHON") : NULL;
+        char *python = (!strcmp(argv[1], "mcp") ||
+                     !strcmp(argv[1], "setup")) ? getenv("ZIRCON_MCP_PYTHON") : NULL;
         args[0] = python && *python ? python : "python3";
         args[1] = "-IB";
         args[2] = script;
@@ -649,7 +651,8 @@ int main(int argc, char *argv[]) {
         agent_describe();
         return 0;
     }
-    if (agent && argc == 3 && !strcmp(argv[2], "--help")) {
+    if (argc == 3 && !strcmp(argv[2], "--help") &&
+        (agent || !strcmp(argv[1], "init") || !strcmp(argv[1], "reload"))) {
         print_usage(argv[0]);
         return 0;
     }

@@ -14,7 +14,15 @@ make strict
 make test
 make sanitize
 tools/package.sh "$rev"
-if [ "${ZIRCON_BUILD_LINUX:-0}" = 1 ]; then tools/linux-packages.sh; fi
+for arch in arm64 x64; do
+    package="$out/zircon-$version-linux-$arch"
+    if [ "${ZIRCON_BUILD_LINUX:-0}" = 1 ] || [ ! -f "$package.deb" ] ||
+       [ "$(tar xOf "$package.tar.gz" REVISION 2>/dev/null || true)" != "$rev" ]; then
+        command -v docker >/dev/null || die "Collect Linux packages for $rev or install Docker with amd64 and arm64 support"
+        tools/linux-packages.sh
+        break
+    fi
+done
 set --
 for target in macos-arm64 linux-arm64 linux-x64; do
     file="zircon-$version-$target"
@@ -65,6 +73,8 @@ if [ "${ZIRCON_DRY_RUN:-0}" = 1 ]; then exit 0; fi
 if git rev-parse --verify -q "refs/tags/$version" >/dev/null; then
     [ "$(git rev-list -1 "$version")" = "$rev" ] || die 'Tag points elsewhere'
 fi
+remote=$(git ls-remote --tags origin "refs/tags/$version")
+[ -z "$remote" ] || die "Remote tag $version already exists"
 cd "$out"
 gh release create "$version" "$@" SHA256SUMS --repo "$repo" --draft --target "$rev" \
     --title "Zircon $version" --notes-file NOTES.md

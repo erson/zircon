@@ -98,9 +98,6 @@ can also appear on stderr. Place logs outside the web root.
   with `docker run --rm -p 127.0.0.1:8000:8000 zircon`.
 - On Debian or Ubuntu run `tools/deb.sh 0.1.0` with your chosen version.
   The package includes sample files under `/usr/share/zircon/www`.
-- The HEAD-only Homebrew formula tracks main. Once merged, use
-  `brew install --HEAD --formula ./Formula/zircon.rb` with a Homebrew setup
-  that supports local formulae, or copy it to your own tap.
 - Follow the [manual release steps](release.md) for packaging and checksums.
 
 ## Site inspection and packaging

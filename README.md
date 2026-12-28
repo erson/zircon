@@ -19,10 +19,13 @@ Zircon   http://127.0.0.1:8080
 
 ## Try it
 
+Reviewing the first release before merge? Add `--branch release/terminal-preview`
+after `git clone` below. For an existing checkout start with `make`.
+
 Build from source on macOS or Linux. Use Git, Make and a C compiler. The site
 tools below require Python 3.10 or newer. Pack also needs zlib headers.
 On Debian, install the prerequisites with
-`apt-get install git make build-essential python3 zlib1g-dev ca-certificates` as root.
+`apt-get install git make build-essential python3 python3-venv curl zlib1g-dev ca-certificates` as root.
 On macOS use the Xcode Command Line Tools and a recent Python.
 
 ```sh
@@ -39,7 +42,8 @@ Open [the postcard](http://127.0.0.1:8080) and stop it with Ctrl+C.
 Move `postcard` to another directory and run it again. It carries the site
 and server, extracts into a temporary directory and needs no Python at runtime.
 Use a compatible OS and architecture. The contents are recoverable.
-Pack refuses to overwrite an existing output.
+Pack refuses to overwrite an existing output. Run `./postcard --verify` to
+check the payload. See [cross-platform Pack and private sharing](docs/guide.md#sharing-a-build).
 
 The PATH change lasts for this shell. Keep `bin/zircon-tools` next to
 `bin/zircon`. The C server runs independently. Prebuilt packages are still

@@ -317,7 +317,7 @@ def pack(files, args):
                             '-lpthread', '-lz', '-o', str(binary)], cwd=stage, check=True)
             subprocess.run([binary, '--verify'], stdout=subprocess.DEVNULL, check=True)
         os.link(binary, output)
-    print(f'Packed {len(files)} files into {output}')
+    print(f'Packed {len(files)} files into {args.o}')
 
 
 def main():

@@ -1,5 +1,5 @@
 class Zircon < Formula
-  desc "Experimental event-driven HTTP static file server"
+  desc "Preview, inspect and package websites from your terminal"
   homepage "https://github.com/erson/zircon"
   license "MIT"
   head "https://github.com/erson/zircon.git", branch: "main"
@@ -18,5 +18,7 @@ class Zircon < Formula
 
   test do
     system bin/"zircon", "check", "--root", pkgshare/"www"
+    (testpath/"site/index.html").write "<title>Preview</title>"
+    system bin/"zircon", "doctor", testpath/"site"
   end
 end

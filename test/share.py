@@ -3,10 +3,11 @@ import base64
 from http.client import HTTPSConnection
 import ssl
 import subprocess
-import time
+import socket
 
 ip = '192.168.99.17'
-assert set(subprocess.check_output(['ls','/sys/class/net'],text=True).split()) == {'lo'}
+if socket.if_nameindex() != [(1, 'lo')]:
+    raise SystemExit('Run inside a new network namespace with unshare -n')
 subprocess.run(['ip','link','set','lo','up'],check=True)
 subprocess.run(['ip','addr','add',ip+'/32','dev','lo'],check=True)
 for seconds in [4, 90]:

@@ -4,6 +4,15 @@ All notable changes to the Zircon project will be documented in this file.
 
 ## [Unreleased]
 
+### Release highlights
+- Preview framework builds and run multiple built Git worktrees together.
+- Save HTML and JSON Doctor reports and set warning and error limits for CI.
+- Generate project MCP settings, agent skills and VS Code tasks.
+- Verify packed files, add app metadata and link for Linux x64 with Docker.
+- Record static request sequences without URLs and replay against local files.
+- Share a temporary password-protected LAN preview with Caddy and qrencode.
+- Introduce manual release packages, a checksum installer and a local comparison harness.
+
 ### Added
 - Loopback-only agent previews with JSON Lines, validation and parent pipe shutdown.
 - Optional stdio MCP tools for previews, request inspection, site checks, snapshots, guarded restores and benchmarks.

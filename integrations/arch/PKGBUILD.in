@@ -1,0 +1,21 @@
+pkgname=zircon-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Preview, inspect and package websites from your terminal'
+arch=('x86_64')
+url='https://github.com/erson/zircon'
+license=('MIT')
+depends=('glibc' 'python>=3.10')
+optdepends=('gcc: pack sites' 'zlib: pack sites' 'qrencode: QR codes' 'caddy: private sharing')
+provides=("zircon=$pkgver")
+conflicts=('zircon')
+source=("$url/releases/download/v$pkgver/zircon-v$pkgver-linux-x64.tar.gz")
+sha256sums=('@SHA@')
+
+package() {
+    install -Dm755 zircon "$pkgdir/usr/lib/zircon/zircon"
+    cp -r zircon-tools "$pkgdir/usr/lib/zircon/"
+    install -d "$pkgdir/usr/bin"
+    ln -s ../lib/zircon/zircon "$pkgdir/usr/bin/zircon"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

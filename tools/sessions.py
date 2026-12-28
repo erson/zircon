@@ -126,7 +126,7 @@ def share(args):
     url = f'https://{args.bind}:{args.port}'
     qr = subprocess.check_output(['qrencode', '-t', 'ANSIUTF8', url], text=True)
     password = secrets.token_urlsafe(15)
-    hashed = subprocess.check_output(['caddy', 'hash-password'], input=password, text=True).strip()
+    hashed = subprocess.check_output(['caddy', 'hash-password'], input=password + "\n", text=True).strip()
     with agent(args.root) as (_, ready), tempfile.TemporaryDirectory() as tmp:
         config = Path(tmp)/'Caddyfile'
         config.write_text(f"""{{

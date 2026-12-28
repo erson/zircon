@@ -10,15 +10,7 @@ that entry to uninstall. Upgrade by building a fresh checkout and switching
 PATH after tests. Keep zircon-tools beside zircon. Avoid mixing archive
 and executable versions.
 
-- Homebrew has a source-only HEAD formula in Formula/zircon.rb. Use a
-  trusted tap after changes land. Upgrade with `brew upgrade --fetch-HEAD
-  zircon` and remove with `brew uninstall zircon`.
-- Debian needs dpkg-dev, Python, Make and a compiler. Run
-  `tools/deb.sh 0.1.0`, inspect `dpkg-deb -I bin/zircon.deb`, and install or
-  upgrade using `sudo apt install ./bin/zircon.deb`. Use
-  `sudo apt remove zircon` to remove it after stopping and disabling the
-  socket and service. Keep site content separate from packaged samples.
-- The package includes conf/zircon.socket and conf/zircon.service. Review
+- Debian packages include conf/zircon.socket and conf/zircon.service. Review
   /etc/zircon/production.conf, ensure the dynamic service user can traverse
   and read the root, then use `sudo systemctl daemon-reload` and
   `sudo systemctl enable --now zircon.socket`. The first connection starts
@@ -30,12 +22,3 @@ and executable versions.
   timeout are example settings. Adjust after load testing.
 - The [container](../Dockerfile) builds a minimal static executable.
   Rebuild the image on upgrades. See [operations](operations.md).
-- Build and test release archives manually on each target platform.
-  Run clean-tree tests and package smoke checks before tagging.
-  Generate checksums from the release directory with
-  `sha256sum ./*.tar.gz ./*.deb > SHA256SUMS` on Linux. Verify downloads with
-  `sha256sum -c SHA256SUMS` from a directory containing all artifacts.
-  The optional TLS binary needs platform library dependencies and is
-  built from source separately. No signed artifacts or reproducible
-  archive bytes are guaranteed. Pin compiler, linker, SDK, zlib and
-  source tree when comparing builds.
