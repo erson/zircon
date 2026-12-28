@@ -467,23 +467,19 @@ static void process_request(connection_t *conn, size_t header_size) {
         memory_response(conn, 200, "text/plain", version, strlen(version));
         return;
     }
-    char index_path[sizeof(req.path) + sizeof("index.html")];
-    if (path[strlen(path) - 1] == '/') {
-        snprintf(index_path, sizeof(index_path), "%sindex.html", path);
-        path = index_path;
-    }
     const char *leaf = strrchr(path, '/');
-    bool route = leaf && !strchr(leaf, '.') && (clean_urls || spa);
+    bool directory = leaf && !leaf[1];
+    bool route = directory || (leaf && !strchr(leaf, '.') && (clean_urls || spa));
     if (!route && !is_allowed_file_type(path)) {
         send_error_response(conn, 403, "Forbidden");
         return;
     }
     int root = conn->root_fd;
     struct stat st;
-    char html[sizeof(index_path) + sizeof(".html")];
+    char html[sizeof(req.path) + sizeof("index.html")];
     bool clean = route && clean_urls && leaf[1];
-    if (clean) {
-        snprintf(html, sizeof(html), "%s.html", path);
+    if (directory || clean) {
+        snprintf(html, sizeof(html), "%s%s", path, directory ? "index.html" : ".html");
         path = html;
     } else if (route && spa) {
         path = "/index.html";
@@ -492,7 +488,7 @@ static void process_request(connection_t *conn, size_t header_size) {
         return;
     }
     conn->file_fd = open_static(&conn->handler->cache, root, path, &st);
-    if (conn->file_fd < 0 && errno == ENOENT && clean && spa) {
+    if (conn->file_fd < 0 && errno == ENOENT && (directory || clean) && spa) {
         path = "/index.html";
         conn->file_fd = open_static(&conn->handler->cache, root, path, &st);
     }
