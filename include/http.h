@@ -3,7 +3,6 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <time.h>
 
 typedef enum {
     HTTP_GET,
@@ -25,8 +24,6 @@ typedef struct {
 bool http_parse_request(const char *buffer, size_t length, http_request_t *req);
 
 const char *http_get_mime_type(const char *path);
-
-char *http_generate_etag(time_t mtime, size_t size);
 
 bool http_check_etag_match(const char *request, const char *etag);
 

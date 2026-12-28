@@ -20,7 +20,6 @@
 struct server {
     socket_t sock_fd;
     server_config_t config;
-    volatile bool running;
     rate_limiter_t *rate_limiter;
     event_loop_t *event_loop;
     connection_handler_t *conn_handler;
@@ -102,8 +101,6 @@ server_t *server_create(const server_config_t *config) {
 void server_destroy(server_t *server) {
     if (!server) return;
 
-    server->running = false;
-
     if (server->conn_handler) {
         connection_handler_close_all(server->conn_handler, server->event_loop);
         connection_handler_destroy(server->conn_handler);
@@ -112,14 +109,7 @@ void server_destroy(server_t *server) {
     if (server->event_loop) event_loop_destroy(server->event_loop);
     if (server->rate_limiter) rate_limiter_destroy(server->rate_limiter);
 
-
     free(server);
-}
-
-void server_stop(server_t *server) {
-    if (server) {
-        server->running = false;
-    }
 }
 
 /* ── Accept Handler ───────────────────────────────────────────── */
@@ -187,7 +177,6 @@ bool server_run(server_t *server) {
 
     if (!server || server->sock_fd < 0) return false;
 
-    server->running = true;
     stopping = reloading = 0;
     signal(SIGHUP, signal_handler);
 
@@ -214,7 +203,7 @@ bool server_run(server_t *server) {
     connection_handler_t *old = NULL;
     struct timespec retired = {0};
     bool success = true;
-    while (server->running && !stopping) {
+    while (!stopping) {
         if (server->config.inspect && inspector_input()) break;
         if (reloading && !old) {
             reloading = 0;

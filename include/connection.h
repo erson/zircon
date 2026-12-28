@@ -67,7 +67,4 @@ unsigned connection_handler_busy(connection_handler_t *handler);
 void connection_handler_close_all(connection_handler_t *handler,
                                   event_loop_t *loop);
 
-/* Get the rate limiter (for configuration queries). */
-rate_limiter_t *connection_handler_get_rate_limiter(connection_handler_t *handler);
-
 #endif /* CONNECTION_H */
