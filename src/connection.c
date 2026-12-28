@@ -480,7 +480,7 @@ static void process_request(connection_t *conn, size_t header_size) {
     }
     int root = conn->root_fd;
     struct stat st;
-    char html[sizeof(req.path) + sizeof(".html")];
+    char html[sizeof(index_path) + sizeof(".html")];
     bool clean = route && clean_urls && leaf[1];
     if (clean) {
         snprintf(html, sizeof(html), "%s.html", path);
