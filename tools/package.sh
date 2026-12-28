@@ -32,4 +32,7 @@ if [ "$(uname -s)" = Linux ]; then
     dpkg-deb -x bin/zircon.deb "$stage/debian"
     "$stage/debian/usr/bin/zircon" agent --check docs/site
     cp bin/zircon.deb "$out/zircon-$version-$target.deb"
+    for file in "$archive" "$out/zircon-$version-$target.deb"; do
+        sha256sum "$file" > "$file.sha256"
+    done
 fi

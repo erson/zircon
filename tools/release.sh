@@ -23,6 +23,16 @@ for target in macos-arm64 linux-arm64 linux-x64; do
     set -- "$@" "$file.tar.gz"
     if [ "$target" != macos-arm64 ]; then
         test -s "$out/$file.deb" || die "Missing $file.deb"
+        python3 - "$out/$file" <<'PYTHON'
+from hashlib import sha256
+from pathlib import Path
+import sys
+base = sys.argv[1]
+for suffix in ('.deb', '.tar.gz'):
+    name = Path(base + suffix)
+    if sha256(name.read_bytes()).hexdigest() != Path(str(name) + '.sha256').read_text().split()[0]:
+        sys.exit(f'Package changed after verification: {name}')
+PYTHON
         set -- "$@" "$file.deb"
     fi
 done
@@ -42,6 +52,7 @@ set -- "$@" install.sh
         shasum -a 256 -c SHA256SUMS
     fi
 )
+python3 test/install.py "$out"
 digest=$(awk '/-source.tar.gz$/ {print $1}' "$out/SHA256SUMS")
 sed "/^  homepage /a\\
   url \"https://github.com/$repo/releases/download/$version/zircon-$version-source.tar.gz\"\\

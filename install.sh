@@ -4,6 +4,7 @@
 set -eu
 die() { printf 'zircon: %s\n' "$*" >&2; exit 1; }
 version=${ZIRCON_VERSION:-v1.2.0}
+case "$version" in *[!v0-9.]*) die "invalid release version" ;; esac
 printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "expected vMAJOR.MINOR.PATCH"
 case "$(uname -s)-$(uname -m)" in
     Darwin-arm64) target=macos-arm64 ;;
@@ -41,7 +42,9 @@ mkdir app
 tar -xzf "$name" -C app
 [ "$(app/zircon --version)" = "zircon ${version#v}" ] || die "binary does not match release or platform"
 if [ -e "$dest" ] || [ -L "$dest" ]; then
-    [ ! -L "$dest" ] && diff -qr app "$dest" >/dev/null || die "different files already exist in $dest"
+    if [ -L "$dest" ] || ! diff -qr app "$dest" >/dev/null; then
+        die "different files already exist in $dest"
+    fi
 else
     mv app "$dest"
 fi
