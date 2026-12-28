@@ -32,6 +32,8 @@ with tempfile.TemporaryDirectory() as tmp:
     gz = gzip.compress(css)
     (root / 'css/site.css.gz').write_bytes(gz)
     subprocess.run(pack, check=True)
+    assert b"Verified" in subprocess.check_output([app, "--verify"])
+    assert subprocess.check_output([app, "--about"]).strip() == b"Zircon site dev"
     assert subprocess.run(pack).returncode == 1
     assert subprocess.run([app, "--root", root], timeout=3).returncode == 1
     shutil.rmtree(root)

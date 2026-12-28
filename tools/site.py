@@ -1,5 +1,7 @@
 """Offline commands for Zircon. No network access required."""
 import argparse
+import platform
+import tarfile
 import json
 import hashlib
 import gzip
@@ -258,7 +260,17 @@ def doctor(files, errors, args):
                (args.max_warnings is not None and len(warnings) > args.max_warnings))
 
 
-def pack(files, output):
+def pack(files, args):
+    output = args.o
+    host = ({"Darwin": "macos", "Linux": "linux"}.get(platform.system(), "") + "-" +
+            {"aarch64": "arm64", "x86_64": "x64"}.get(platform.machine(), platform.machine()))
+    cross = args.target and args.target != host
+    if cross and args.target != 'linux-x64':
+        raise ValueError(f'{args.target} requires a native host. Cross-linking supports linux-x64.')
+    if any(not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}', v) for v in (args.name, args.app_version)):
+        raise ValueError('Use 1–64 letters, digits, spaces, periods, dashes or underscores for metadata')
+    if args.root.resolve() in output.resolve().parents:
+        raise ValueError('Choose an output outside the site')
     if 'index.html' not in files:
         raise ValueError('Missing index.html')
     output = output.absolute()
@@ -288,8 +300,22 @@ def pack(files, output):
                 encoded = ''.join(f'\\{b:03o}' for b in os.fsencode(name))
                 table.write(f'{{"{encoded}",{offset},{blob.tell()-offset},{length}}},\n')
         binary = stage/'app'
-        subprocess.run(['cc', '-O2', str(TOOLS/'packed.c'), '-I.', str(TOOLS/'libzircon.a'),
-                        '-lpthread', '-lz', '-o', str(binary)], cwd=stage, check=True)
+        (stage/'metadata.h').write_text(f'#define SITE_INFO "{args.name} {args.app_version}"\n')
+        if cross:
+            version = subprocess.check_output([TOOLS.parent/'zircon', '--version'], text=True).split()[1]
+            with (stage/'input.tar').open('w+b') as stream, binary.open('xb') as out:
+                with tarfile.open(fileobj=stream, mode='w') as archive:
+                    for name in ('metadata.h', 'assets.h', 'data'):
+                        archive.add(stage/name, arcname=name)
+                stream.seek(0)
+                subprocess.run(['docker', 'run', '--rm', '-i', '--platform', 'linux/amd64',
+                                '--pull=never', '--network=none', f'zircon-pack:{version}'],
+                               stdin=stream, stdout=out, check=True)
+            binary.chmod(0o755)
+        else:
+            subprocess.run(['cc', '-O2', str(TOOLS/'packed.c'), '-I.', str(TOOLS/'libzircon.a'),
+                            '-lpthread', '-lz', '-o', str(binary)], cwd=stage, check=True)
+            subprocess.run([binary, '--verify'], stdout=subprocess.DEVNULL, check=True)
         os.link(binary, output)
     print(f'Packed {len(files)} files into {output}')
 
@@ -308,7 +334,11 @@ def main():
             sub.add_argument('--max-errors', default=0, type=int, help='Fail above this error count (default: 0)')
             sub.add_argument('--strict', action='store_true', help='Fail on any warning or error')
         if command == 'pack':
-            sub.add_argument('-o', required=True, type=Path)
+            sub.add_argument('-o', required=True, type=Path, help='New executable outside the public root')
+            sub.add_argument('--target', choices=['macos-arm64','linux-x64','linux-arm64'],
+                             help='Default: host. Cross-link Linux x64 with tools/pack-image.sh and Docker')
+            sub.add_argument('--name', default='Zircon site', help='Label shown by the app with --about')
+            sub.add_argument('--app-version', default='dev', help='Version shown by the app with --about')
     sys.path.insert(0, str(TOOLS))
     import integrations
     integrations.register(commands)
@@ -355,7 +385,7 @@ def main():
         if CONTROL_FILES.intersection(files):
             subprocess.run([TOOLS.parent/'zircon', 'check', '--root', args.root],
                            stdout=subprocess.DEVNULL, check=True)
-        pack(files, args.o)
+        pack(files, args)
     for error in errors:
         print(error, file=sys.stderr)
     return int(bool(errors))

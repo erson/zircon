@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <zlib.h>
+#include "metadata.h"
 
 #ifdef __APPLE__
 __asm__(".const\n.globl _payload\n_payload:\n.incbin \"data\"\n.text");
@@ -70,6 +71,10 @@ static int extract(const struct asset *asset) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--about")) {
+        puts(SITE_INFO);
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--version")) return zircon_main(argc, argv);
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--root") || !strcmp(argv[i], "--config") ||
@@ -85,6 +90,10 @@ int main(int argc, char **argv) {
             fprintf(stderr, "Cannot unpack %s\n", assets[i].name);
             return 1;
         }
+    }
+    if (argc == 2 && !strcmp(argv[1], "--verify")) {
+        printf("Verified %zu files\n", sizeof(assets)/sizeof(*assets));
+        return 0;
     }
     char **args = calloc(argc + 4, sizeof(*args));
     if (!args) return 1;
