@@ -6,7 +6,7 @@
       let pkgs = nixpkgs.legacyPackages.${system}; in {
         default = pkgs.stdenv.mkDerivation {
           pname = "zircon";
-          version = "1.2.0";
+          version = "1.2.1";
           src = self;
           nativeBuildInputs = [ pkgs.makeWrapper ];
           makeFlags = [ "CC=cc" ];

@@ -19,6 +19,18 @@ Zircon   http://127.0.0.1:8080
 
 ## Try it
 
+On Apple silicon or glibc Linux (ARM64 or x86-64), use the
+[installer](https://github.com/erson/zircon/releases/latest/download/install.sh).
+The site tools need Python 3.10 or later.
+
+```sh
+curl -fsSL https://github.com/erson/zircon/releases/latest/download/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+zircon --version
+```
+
+### Build from source
+
 From an existing checkout, start with `make`.
 
 Build Zircon from source on macOS or Linux. You need Git, Make and a C compiler.
@@ -51,7 +63,7 @@ Anyone with the executable can extract the files. Keep secrets out of the site.
 
 The change to `PATH` applies only to this shell. Keep `bin/zircon-tools` beside
 `bin/zircon` for the site commands. The C server runs without the tools.
-Prebuilt packages are still in testing. See [installation and release notes](docs/release.md)
+See [installation and release notes](docs/release.md)
 and [Pack for other platforms](docs/guide.md#sharing-a-build).
 
 ## Bring your own build

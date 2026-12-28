@@ -58,8 +58,8 @@ PYTHON
 done
 git archive --prefix="zircon-${version#v}/" --format=tar.gz -o "$out/zircon-$version-source.tar.gz" "$rev"
 set -- "$@" "zircon-$version-source.tar.gz"
-awk '/^## \[Unreleased\]/{show=1;next} /^## /{if(show)exit} show' CHANGELOG.md > "$out/NOTES.md"
-grep -q '^-' "$out/NOTES.md" || die 'Add release notes under Unreleased'
+awk -v section="[${version#v}]" '/^## /{if(show)exit; show=($2==section); next} show' CHANGELOG.md > "$out/NOTES.md"
+grep -q '^-' "$out/NOTES.md" || die "Add release notes under ## [${version#v}]"
 cp install.sh "$out/"
 set -- "$@" install.sh
 (

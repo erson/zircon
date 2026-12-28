@@ -3,11 +3,11 @@
   "name": "io.github.erson/zircon",
   "description": "Preview, inspect and snapshot a local static site. Requires the Zircon CLI on PATH.",
   "repository": {"url":"https://github.com/erson/zircon","source":"github"},
-  "version": "1.2.0",
+  "version": "1.2.1",
   "packages": [{
     "registryType": "pypi",
     "identifier": "zircon-preview-mcp",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "transport": {"type":"stdio"},
     "packageArguments": [{"type":"positional","valueHint":"site","description":"Absolute public build directory","isRequired":true}]
   }]
