@@ -12,6 +12,8 @@ repo=erson/zircon
 out="$PWD/artifacts/$version"
 make strict
 make test
+python3 test/workflows.py
+python3 test/test_site.py
 make sanitize
 tools/package.sh "$rev"
 for arch in arm64 x64; do

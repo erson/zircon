@@ -251,3 +251,41 @@ Errors fail by default. Use --strict for warnings too, or set --max-warnings
 and --max-errors to explicit counts. Missing metadata is a warning. Unreferenced
 static files are candidates for review, not safe deletions. JavaScript references
 are not evaluated. Checks cover static markup, not runtime accessibility.
+
+## Sharing a build
+
+For a teammate on the same OS and architecture, use
+`zircon pack examples/dist -o sample --name Postcard --app-version 1.0`.
+Run `./sample --about` for the label and `./sample --verify` to check
+decompression, zlib checksums and file lengths. This detects corruption.
+Verify the origin separately before executing anything.
+
+Use `--target macos-arm64` on Apple silicon. For Linux x64 from an ARM
+host, run `tools/pack-image.sh` in the matching source checkout once with
+Docker and amd64 emulation. Then use
+`zircon pack examples/dist --target linux-x64 -o postcard-linux`.
+The local image contains the linker and runtime. Linking uses no network.
+The result requires a compatible glibc Linux system.
+
+For short-lived testing on a trusted private network, install Caddy with
+basic_auth support and qrencode. Run `zircon share examples/dist --seconds 300`.
+On hosts with several private IPv4 addresses choose one with --bind.
+Use only a LAN interface without forwarding, proxies or tunnels. The QR
+contains the URL. Compare the temporary certificate fingerprint on a trusted
+channel before entering the separate generated credentials. If the client
+cannot verify the fingerprint, stop. No certificate is installed for you.
+Ctrl+C revokes access. Expiry stops the proxy. Killing the supervisor
+forcibly can leave a Caddy process behind. Use only public files.
+This mode uses Caddy for TLS and authentication and Zircon on loopback.
+
+## Request traces
+
+From a project with a built site run `zircon record`, browse the printed URL,
+then press Ctrl+C. Run `zircon replay session.json` from the same project.
+Use `--root examples/dist` on both commands for the included example.
+Record keeps up to 10,000 successful GET/HEAD requests to literal static files
+or the home page, in completion order. It stores method, file number and a
+digest of the filename list. Anyone with that list can infer visited files.
+Treat traces as private. Replay requires the same filenames and checks for
+HTTP 200 against a new loopback server. It omits headers, bodies, original
+paths, query strings and timing. Existing traces are never overwritten.
