@@ -1,10 +1,13 @@
 # Zircon operator and developer guide
 
-This describes the development tree. Build with `make` on macOS or Linux.
-Run `bin/zircon .` in a directory with index.html, or use `bin/zircon www`
-from this checkout. Press Ctrl+C to stop. The server prints its bound URL
-after listening. Default startup uses one loop on 127.0.0.1:8000. A conflict
-fails startup. `--port auto` asks the kernel for an ephemeral port.
+Run `make` in the repository on macOS or Linux. Run `bin/zircon www` to serve the sample site.
+To serve another directory, replace `www` with its path. Choose a directory that contains only public files.
+If you use `.`, Zircon serves the current directory. Never serve the repository root.
+The server prints its URL when it starts. Press Ctrl+C to stop it.
+
+By default, Zircon uses one event loop and listens on `127.0.0.1:8000`.
+If another process uses that port, the server cannot start.
+Use `--port auto` to let the kernel select a free port.
 
 ## Local development
 
@@ -18,14 +21,14 @@ bin/zircon www --bind ::1 --port auto
 - `--domain` advertises a lowercase .localhost name. The browser must
   support localhost subdomains. This does not change DNS or restrict Host.
 - `--open` invokes macOS open or desktop Linux xdg-open once. Headless
-  Linux prints a diagnostic. Use --browser PROGRAM to launch a specific executable or --open-path /page.html to open a local path. `--qr` uses the optional qrencode program.
+  Linux prints a diagnostic. Use --browser PROGRAM to select a browser. Use --open-path /page.html to open a local path. `--qr` uses the optional qrencode program.
   A loopback QR works only on the same device. Only use
   `bin/zircon docs/site --bind 0.0.0.0 --qr` on a trusted network.
   That explicitly exposes every IPv4 interface, including VPNs. Choose a
   specific interface address for narrower sharing. IPv6 sockets are v6-only.
 - `--live` watches one root with inotify on Linux or kqueue on macOS.
   Watch setup failures and trees exceeding 96 macOS watches fall back to
-  scans every 350 ms. Hidden entries and symbolic links are skipped.
+  scans every 350 ms. Zircon skips hidden entries and symbolic links.
   Two matching metadata scans debounce saves. Regular HTML up to 2 MiB
   receives a same-origin script in memory. These responses bypass variants,
   range handling, validators and custom headers. The client polls
@@ -33,15 +36,13 @@ bin/zircon www --bind ::1 --port auto
   restart. CSS-only changes refresh same-origin stylesheet links after load.
   Import graphs, inline CSS and integrity attributes can require a full reload.
   No client script or watcher runs by default.
-- `--inspect` writes completed request summaries to stderr. Queries,
-  cookies, authorization and arbitrary header values are omitted. IP and
-  path remain visible. In a terminal, enter `/text` to filter, `/` to reset,
-  `p` to pause or resume, `c` to clear, or `q` to quit. Commands use Enter.
+- `--inspect` writes completed request summaries to stderr. Zircon omits queries, cookies, authorization data and arbitrary header values.
+  The IP address and path remain visible. In a terminal, enter `/text` to filter, `/` to reset,
+  `p` to pause or resume, `c` to clear, or `q` to quit. Press Enter after each command.
   Use `--json-log` alone for machine collection. Diagnostics also use stderr.
 - `--network 3g` and `--network 4g` set both delay and rate. Later switches
   override earlier values. Delay is 0–60000 ms. Rate is decimal kbps in
-  multiples of eight through 10000000, with zero disabling the cap. File
-  bodies are paced per connection, with an initial 20 ms burst. See
+  multiples of eight through 10000000, with zero disabling the cap. Zircon limits the transfer rate for each connection after an initial 20 ms burst. See
   [network simulation](operations.md#network-simulation).
 
 ### Mock files
@@ -61,12 +62,11 @@ up to 1023 bytes. Default GET includes HEAD. A single method setting can select 
 PUT, PATCH or DELETE. The server consumes a Content-Length body for
 these methods under /api/ and ignores its contents. Headers and body
 together must fit max_request_size (8192 bytes by default). Requests
-exceeding this budget receive 413. Chunked requests and Expect handshakes
-are unsupported. Custom response fields use X- names. Use ordinary
+exceeding this budget receive 413. Zircon does not support chunked requests or Expect handshakes. Custom response fields use X- names. Use ordinary
 JSON response codes such as 200, 201, 400 or 503. The JSON fixture format excludes 204, 205, 206 and 304.
-JSON is served verbatim.
+Zircon sends the JSON without changes.
 The /api/ prefix wins over redirects, files and SPA. Missing fixtures use
-the normal 404 path. A missing final segment falls back to a sibling [id].json and its optional [id].conf. The response is static. No substitution or storage of submitted data.
+the normal 404 path. A missing final segment falls back to a sibling [id].json and its optional [id].conf. The response is static. Zircon does not substitute or store the submitted data.
 
 ## Configuration
 
@@ -107,7 +107,7 @@ cors_origin are the methods and header lists above with credentials off.
 
 ### Root rules
 
-These trusted control files are read when handlers initialize. Reload
+Each handler reads these trusted control files at startup. Reload
 after edits. Each root accepts 64 combined entries. An exact path or a final
 asterisk matches the requested path before clean URL resolution.
 
@@ -121,9 +121,9 @@ asterisk matches the requested path before clean URL resolution.
 ```
 
 Matching static file fields accumulate in order. Last Cache-Control wins,
-except 416 remains no-store. Custom fields are limited to X- names,
+except 416 remains no-store. Zircon accepts custom fields with X- names,
 Link, Content-Language and Cache-Control. Built-in protections remain.
-Combined custom fields are bounded to 2047 bytes.
+All custom fields together must fit in 2047 bytes.
 
 ```text
 # _redirects
@@ -132,10 +132,9 @@ Combined custom fields are bounded to 2047 bytes.
 ```
 
 First match wins. Destinations are local absolute paths. Optional :splat goes
-at the end. Codes 301, 302, 307 and 308 are supported. A destination query
-replaces the original, otherwise the query is retained. Startup probes for
-redirect cycles. Avoid overlapping wildcard chains and verify representative
-URLs. Redirects precede operational paths, live endpoints and static routing.
+at the end. Zircon supports codes 301, 302, 307 and 308. If the destination includes a query, it replaces the original query.
+Otherwise, Zircon keeps the original query. Zircon checks for redirect cycles at startup.
+Avoid overlapping wildcard chains. Check representative URLs. Redirects precede operational paths, live endpoints and static routing.
 
 ### Operations
 
@@ -146,7 +145,7 @@ at 32 per worker and retires one below eight per remaining worker. A four
 sample cooldown follows each change. Idle clients count toward load.
 Reserve descriptors for sockets, open files, cache, watches and reload overlap.
 
-Run `bin/zircon reload` from the directory where the server was launched.
+Run `bin/zircon reload` from the directory where you started the server.
 If multiple instances share that directory, select one with
 `bin/zircon reload PID`. Both forms return success after the server accepts
 the new configuration. A rejection keeps the previous configuration.
@@ -154,7 +153,7 @@ With workers the command waits until the retired generation drains.
 A ten-second timeout means the outcome is unknown. Check the server log.
 
 Discovery uses private Unix datagram sockets in /tmp/zircon-UID and the
-launch directory’s device and inode. The client must share the server's
+startup directory’s device and inode. The client must share the server's
 user and temporary directory namespace. A crashed instance can leave a
 stale socket, which discovery skips. If the directory cannot be created,
 the server still accepts SIGHUP. Use systemctl reload for a systemd unit
@@ -162,7 +161,7 @@ with PrivateTmp. Signals alone do not acknowledge the result.
 New roots, rules and TLS contexts must initialize before switching.
 Listener, TLS enablement, worker bounds and live root changes require restart.
 A draining generation has about five seconds to finish active transfers.
-Idle keep-alive connections are closed. Longer downloads may be interrupted.
+Zircon closes idle keep-alive connections. It may interrupt longer downloads.
 Repeated signals may coalesce.
 
 `--health` enables /healthz (process) and /readyz (open root still accessible).
@@ -193,12 +192,22 @@ as the established proxy option. Minimal builds require neither library.
 
 ## Offline tools
 
-Keep bin/zircon-tools beside the binary. Python 3.10+ is needed for the tools.
-Doctor reports confirmed errors separately from heuristic warnings. Use
-`bin/zircon doctor docs/site --json` for automation and add `--strict`
-to fail on warnings. Exit 0 means accepted, 1 indicates findings, 2 covers
-usage or JSON inspection failure. Dynamic routes and unused assets cannot be
-inferred reliably. See [packaging](operations.md#site-inspection-and-packaging).
+Keep `bin/zircon-tools` beside the executable. The tools require Python 3.10 or later.
+Doctor lists errors and possible problems separately. Use `bin/zircon doctor docs/site --json` for automation.
+Add `--strict` to fail on any warning.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The site meets the thresholds. |
+| 1 | The findings exceed a threshold. |
+| 2 | The command arguments are invalid or the JSON inspection failed. |
+
+Doctor cannot reliably identify dynamic routes or unused files.
+See [packaging](operations.md#site-inspection-and-packaging).
+
+**The rollback command without `--dry-run` replaces the site.**
+Stop all programs that write to the site before you restore it.
+Run these examples from outside `dist`.
 
 ```sh
 bin/zircon snapshot create --root dist --name v1
@@ -211,46 +220,63 @@ bin/zircon rollback v1 --root dist
 bin/zircon snapshot prune --root dist --keep 5 --dry-run
 ```
 
-Stop writers first. Run from outside dist, since directory exchange leaves
-existing working directories and open descriptors attached to the previous
-tree. Reload or restart servers afterward. Default root is the current
-directory. History lives in the private sibling .zircon-dist. Never serve
-the parent directory. Content is deduplicated by SHA-256. Checksums detect
-accidental corruption, without providing authentication. Links and special
-files are rejected. Ordinary access modes and file mtimes are restored.
-Owner, ACLs, extended attributes and hard-link identity are outside scope.
+By default, Zircon uses the current directory as the site root.
+For `dist`, Zircon stores history in the private directory `.zircon-dist` beside the site.
+Never serve the parent directory. Zircon uses SHA-256 to store identical content only once.
+Checksums detect accidental corruption. They do not prove who created the snapshot.
 
-Rollback verifies the manifest and objects, copies into a private staging
-tree, verifies copies, then uses atomic directory exchange on supported
-macOS or Linux filesystems. Unsupported exchange fails without removing
-the original. The printed recovery directory holds the old tree after
-exchange. Inspect any recovery directories left after interruption.
-Prune only removes old manifests and unreferenced objects. It never
-removes recovery trees. Budget for a complete extra copy during rollback.
-Keep a separate backup for storage loss and concurrent writer failures.
+Zircon rejects links and special files. It restores ordinary access modes and file modification times.
+It does not restore owners, ACLs, extended attributes or hard-link identity.
+
+Allow space for a complete extra copy. Rollback follows these steps.
+
+1. Zircon checks the manifest and stored objects.
+2. It copies the files into a private staging directory.
+3. It checks the copies.
+4. It exchanges the directories atomically on supported macOS and Linux file systems.
+   If the file system lacks this operation, rollback fails and leaves the original directory in place.
+
+Zircon prints the recovery directory that contains the old files.
+Existing working directories and open descriptors still refer to those files.
+Reload or restart the servers after the exchange.
+If rollback stops unexpectedly, inspect the recovery directories.
+
+Prune deletes only old manifests and unreferenced objects. It keeps all recovery directories.
+Keep a separate backup in case storage fails or another program writes to the site during rollback.
 
 ## Build discovery
 
 `zircon preview [PROJECT]` serves an existing build, opens a browser and
 watches files. It never runs a build script. Use --no-open, --port,
---spa or --no-spa to override defaults. Vite and Vue use dist, React uses
-build or dist, Flutter Web uses build/web, Astro uses dist, Next.js static
-exports use out and Hugo uses public. Client-side apps default to SPA routing.
-Detection uses conventional project markers, not custom output paths.
-For a custom location use `zircon ./path/to/output --live --port auto`.
+--spa or --no-spa to override defaults. Zircon uses the following default directories.
 
-`zircon worktrees` discovers built Git checkouts. Each child listens on its
-own kernel-assigned loopback port. Browser-friendly branch labels are sanitized
-and deduplicated. Use the printed numeric URL where .localhost does not resolve.
-URLs change between runs. Ctrl+C closes the children.
+| Project | Build directory |
+| --- | --- |
+| Vite, Vue, Astro | `dist` |
+| React | `build` or `dist` |
+| Flutter Web | `build/web` |
+| Next.js static export | `out` |
+| Hugo | `public` |
 
-`zircon doctor dist --report` writes zircon-report/zircon.html and zircon.json.
-Specify a different directory after --report to change the destination.
-Existing files with these names are replaced. Reports belong outside the site.
-Errors fail by default. Use --strict for warnings too, or set --max-warnings
-and --max-errors to explicit counts. Missing metadata is a warning. Unreferenced
-static files are candidates for review, not safe deletions. JavaScript references
-are not evaluated. Checks cover static markup, not runtime accessibility.
+Zircon uses SPA routing by default for client-side apps. It checks standard project files to find the build.
+For a custom directory, use `zircon ./path/to/output --live --port auto`.
+
+Run `zircon worktrees` to compare builds from Git worktrees.
+Zircon gives each preview a unique hostname based on the branch name.
+The kernel selects a separate loopback port for each preview.
+If your system cannot resolve `.localhost`, use the numeric URL that Zircon prints.
+URLs can change between runs. Press Ctrl+C to stop the previews.
+
+### Doctor reports
+
+Run `zircon doctor dist --report` to write `zircon.html` and `zircon.json` in `zircon-report`.
+Zircon replaces existing reports with these names.
+To change the destination, specify a directory after `--report`. Keep reports outside the site.
+
+By default, errors cause the check to fail. Missing metadata produces a warning.
+Use `--strict` to fail on warnings too. Use `--max-warnings` and `--max-errors` to set limits.
+Inspect each file before you delete it. Doctor does not evaluate JavaScript references.
+It checks static markup and cannot assess accessibility at runtime.
 
 ## Sharing a build
 
@@ -258,7 +284,7 @@ For a teammate on the same OS and architecture, use
 `zircon pack examples/dist -o sample --name Postcard --app-version 1.0`.
 Run `./sample --about` for the label and `./sample --verify` to check
 decompression, zlib checksums and file lengths. This detects corruption.
-Verify the origin separately before executing anything.
+Check the source of the executable before you run it.
 
 Use `--target macos-arm64` on Apple silicon. For Linux x64 from an ARM
 host, run `tools/pack-image.sh` in the matching source checkout once with
@@ -267,25 +293,36 @@ Docker and amd64 emulation. Then use
 The local image contains the linker and runtime. Linking uses no network.
 The result requires a compatible glibc Linux system.
 
-For short-lived testing on a trusted private network, install Caddy with
-basic_auth support and qrencode. Run `zircon share examples/dist --seconds 300`.
-On hosts with several private IPv4 addresses choose one with --bind.
-Use only a LAN interface without forwarding, proxies or tunnels. The QR
-contains the URL. Compare the temporary certificate fingerprint on a trusted
-channel before entering the separate generated credentials. If the client
-cannot verify the fingerprint, stop. No certificate is installed for you.
-Ctrl+C revokes access. Expiry stops the proxy. Killing the supervisor
-forcibly can leave a Caddy process behind. Use only public files.
-This mode uses Caddy for TLS and authentication and Zircon on loopback.
+### Temporary access on a private network
+
+Use only public files on a trusted LAN. Do not use an interface with forwarding, proxies or tunnels.
+Caddy provides TLS and authentication. Zircon listens on loopback.
+
+1. Install Caddy with `basic_auth` support. Install `qrencode`.
+2. Run `zircon share examples/dist --seconds 300`.
+   If the host has several private IPv4 addresses, specify one with `--bind`.
+3. Open the URL on the other device. The QR code contains only the URL.
+4. Compare the certificate fingerprint on that device with the fingerprint from Zircon over a trusted channel.
+   **Stop if you cannot check the fingerprint or if the values differ.**
+5. Enter the credentials that Zircon generated.
+
+Zircon does not install a certificate on your device.
+Press Ctrl+C to revoke access early. The proxy stops when the time limit expires.
+If you force the supervisor to stop, Caddy may continue to run.
 
 ## Request traces
 
-From a project with a built site run `zircon record`, browse the printed URL,
-then press Ctrl+C. Run `zircon replay session.json` from the same project.
-Use `--root examples/dist` on both commands for the included example.
-Record keeps up to 10,000 successful GET/HEAD requests to literal static files
-or the home page, in completion order. It stores method, file number and a
-digest of the filename list. Anyone with that list can infer visited files.
-Treat traces as private. Replay requires the same filenames and checks for
-HTTP 200 against a new loopback server. It omits headers, bodies, original
-paths, query strings and timing. Existing traces are never overwritten.
+1. Run `zircon record` in a project that contains a build.
+2. Open the URL that Zircon prints. Browse the site.
+3. Press Ctrl+C to save the trace.
+4. Run `zircon replay session.json` in the same project.
+
+To use the sample site, add `--root examples/dist` to both commands.
+Zircon never overwrites an existing trace.
+
+Record keeps up to 10,000 successful GET and HEAD requests for static files or the home page.
+It records requests in the order they finish. It stores the method, file number and a digest of the filename list.
+It omits headers, bodies, original paths, query strings and timing.
+
+Keep traces private. Anyone with the same filename list can infer which files you visited.
+Replay requires the same filenames. It starts a new loopback server and checks each response for HTTP 200.

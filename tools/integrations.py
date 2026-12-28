@@ -19,13 +19,13 @@ def register(commands):
     parser = commands.add_parser('setup', help='Create project-local MCP settings and agent skills')
     parser.add_argument('client', choices=CONFIG)
     parser.add_argument('--root', type=Path, help='Public output folder (default: detect build)')
-    parser.add_argument('--dry-run', action='store_true', help='Print proposed files without writing')
+    parser.add_argument('--dry-run', action='store_true', help='Show the proposed files without writing them')
 
 
 def run(args):
     root = args.root or detect(Path.cwd())[1]
     if root.is_symlink() or not root.is_dir() or not (root/'index.html').is_file():
-        raise ValueError('Choose a built public folder containing index.html')
+        raise ValueError('Select a public build directory that contains index.html.')
     root = root.resolve()
     if root == Path.cwd() or root in Path.cwd().parents or (root/'.git').exists() or (root/'package.json').exists():
         raise ValueError('Choose a public build directory, not a checkout')
@@ -55,7 +55,7 @@ def run(args):
         if args.dry_run:
             print(f'{path}\n{text}')
         elif path.exists() and path.read_text() != text:
-            raise ValueError(f'Existing {path} left unchanged. Use --dry-run and merge manually.')
+            raise ValueError(f'Zircon did not change {path}. Use --dry-run to see the proposed settings. Merge them manually.')
     if not args.dry_run:
         for path, text in files.items():
             if not path.exists():

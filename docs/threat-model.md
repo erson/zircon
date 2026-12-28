@@ -1,16 +1,15 @@
 # Zircon threat model
 
-Zircon serves public files from a trusted directory over HTTP/1.x. Assume the
-request target, headers, connection timing and encoding preferences are untrusted.
+Zircon serves public files from a trusted directory over HTTP/1.x. Do not trust the request target, headers, connection timing or encoding preferences.
 The operator controls the server options and everything under the document root.
 
 ## Boundaries
 
-- Keep secrets, configuration, logs and private builds outside the root. Hidden path components are blocked. Ordinary files with allowed
+- Keep secrets, configuration, logs and private builds outside the root. Zircon blocks hidden path components. Ordinary files with allowed
   extensions remain public, including JSON and source data.
 - File lookup walks from an open root descriptor and rejects symlinks below
   it. This also applies to error pages, clean URLs and compressed variants.
-  The root itself is trusted. Do not allow untrusted users to write there.
+  Zircon trusts the root directory itself. Do not allow untrusted users to write there.
 - SPA fallback can turn missing extensionless URLs into successful responses.
   Keep authenticated APIs separate. The server provides no access control.
 - The immutable cache option trusts the filename. Change the URL when changing
@@ -44,5 +43,4 @@ bounded request bodies without saving them or evaluating submitted data.
 The [MCP bridge](mcp.md) trusts its launcher, interpreter, site and parent
 directory. It exposes tools over stdio and starts previews on loopback.
 Treat paths, findings and snapshots as untrusted input. Clients can create
-history and consume local resources. Leave --allow-rollback off unless the
-client is authorized to replace the public tree.
+history and consume local resources. Leave --allow-rollback off unless you authorize the client to replace the public site.

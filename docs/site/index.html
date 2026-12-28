@@ -37,31 +37,31 @@ Zircon   http://127.0.0.1:8080</pre>
 <div class="columns">
 <section id="guide">
 <h2>Get started</h2>
-<p>Run these commands from a built checkout. Use a public output folder, never a private repository.</p>
+<p>Run these commands in the Zircon repository. Serve only the directory that contains your public files.</p>
 <details><summary>Build the CLI</summary>
 <p>Use Make and a C compiler. Site tools use Python 3.10 or later. Pack needs a compiler and zlib headers.</p>
 <pre>make
 export PATH="$PWD/bin:$PATH"
 zircon --version</pre></details>
 <details><summary>Pack a website</summary>
-<p>Build once, then move the executable to a compatible machine. It extracts the site into a temporary directory. Keep secrets out of the build.</p>
+<p>Pack creates one executable for a compatible machine. The executable extracts the site into a temporary directory. Keep secrets out of the site.</p>
 <pre>zircon pack examples/dist -o postcard
 ./postcard --port 8080</pre>
-<p>Visit http://127.0.0.1:8080 and stop with Ctrl+C. Pick a new output name if the file already exists.</p></details>
+<p>Open http://127.0.0.1:8080 in your browser. Press Ctrl+C to stop the server. If postcard already exists, choose another name for both commands.</p></details>
 <details><summary>Preview a build</summary>
 <pre>zircon preview examples --no-open</pre>
-<p>Open the printed URL. Edit style.css to see the change. Omit --no-open to launch a browser. Use zircon worktrees for multiple built branches.</p></details>
+<p>Open the URL that Zircon prints. Edit examples/dist/style.css to test live reload. Omit --no-open to start the browser automatically. Use zircon worktrees to compare builds from different branches.</p></details>
 <details><summary>Inspect requests and links</summary>
 <pre>zircon doctor examples/dist --report
 zircon examples/dist --inspect --port auto</pre>
-<p>Open the URL, then enter q in the terminal to quit. Find the HTML and JSON findings in zircon-report.</p></details>
+<p>Doctor saves the HTML and JSON reports in zircon-report. Open the URL that the inspector prints. To stop the inspector, type <code>q</code> in the terminal. Press Enter.</p></details>
 <details id="mcp"><summary>Connect an MCP client</summary>
-<p>After building, install the optional SDK outside the site. Run setup from the client project. Choose codex, claude, cursor, opencode or vscode.</p>
+<p>Install the SDK outside the public site. This example configures Codex for the sample site. For another client, replace codex with claude, cursor, opencode or vscode.</p>
 <pre>python3 -m venv .venv
 .venv/bin/python -m pip install 'mcp&gt;=1.26,&lt;2'
 export ZIRCON_MCP_PYTHON="$PWD/.venv/bin/python"
 bin/zircon setup codex --root examples/dist</pre>
-<p>Restart the client and review permissions. Ask it to serve the site, check links and stop. <a href="https://github.com/erson/zircon/blob/main/docs/mcp.md">MCP guide ↗</a></p></details>
+<p>Restart the client. Review the permissions. Ask the client to start a preview, check the links and stop the preview. <a href="https://github.com/erson/zircon/blob/main/docs/mcp.md">MCP guide ↗</a></p></details>
 <p><a href="https://github.com/erson/zircon/blob/main/docs/guide.md">Operator guide ↗</a></p>
 </section>
 <div>
@@ -78,7 +78,7 @@ bin/zircon setup codex --root examples/dist</pre>
 <p>Apple M4 Max · macOS 27.3 arm64 · Python 3.12.13. Zircon 1.2.0 development build, Caddy 2.11.9, Static Web Server 2.44.4 and miniserve 0.35.0. Install the comparison tools on PATH.</p>
 <pre>make strict
 python3 bench/compare-local.py</pre>
-<p>Three trials of 2,000 GETs with eight clients and a 16 KiB file. Every response checked. The client can limit throughput. <a href="https://github.com/erson/zircon/blob/main/docs/evidence/terminal-comparison.txt">Commands and raw results ↗</a></p></details>
+<p>Three trials of 2,000 GETs with eight clients and a 16 KiB file. The client checks each response. The client can limit throughput. <a href="https://github.com/erson/zircon/blob/main/docs/evidence/terminal-comparison.txt">Commands and raw results ↗</a></p></details>
 <details><summary>Which tool fits?</summary>
 <p>Use Zircon to check and package a build. Caddy handles automatic HTTPS and modern HTTP protocols. Static Web Server focuses on lightweight cross-platform hosting. miniserve offers uploads and QR file sharing. Portless assigns stable names to dev servers. Agent Browser automates browser interaction.</p></details>
 </section>

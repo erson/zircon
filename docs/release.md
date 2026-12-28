@@ -1,55 +1,73 @@
 # Installation and release checklist
 
-Build from a trusted checkout. Record the revision, compiler and OS,
-then use `make clean && make strict && make test && make sanitize`.
-Run `make completions` with Python 3.10+ to generate Bash, Zsh and Fish files
-in bin/completions. Source zircon.bash, place _zircon in your Zsh fpath
-before compinit, or copy zircon.fish to ~/.config/fish/completions.
-For a local installation add the checkout's bin directory to PATH. Remove
-that entry to uninstall. Upgrade by building a fresh checkout and switching
-PATH after tests. Keep zircon-tools beside zircon. Avoid mixing archive
-and executable versions.
+1. Use a trusted checkout. Record the revision, compiler and operating system.
+2. Run `make clean && make strict && make test && make sanitize`.
+3. Add the checkout's `bin` directory to `PATH` for a local installation.
+   Keep `zircon-tools` beside `zircon`. Use files from the same version.
 
-- Debian packages include conf/zircon.socket and conf/zircon.service. Review
-  /etc/zircon/production.conf, ensure the dynamic service user can traverse
-  and read the root, then use `sudo systemctl daemon-reload` and
-  `sudo systemctl enable --now zircon.socket`. The first connection starts
-  the service. Follow logs with `journalctl -u zircon.service -f`.
-  Match the socket address and port exactly. Only one inherited TCP
-  listener is supported. Use `sudo systemctl reload zircon.service` for
-  compatible changes. Stop both units before changing the listener.
-  Restart on failure, an 8192 descriptor limit and a ten-second stop
-  timeout are example settings. Adjust after load testing.
-- The [container](../Dockerfile) builds a minimal static executable.
-  Rebuild the image on upgrades. See [operations](operations.md).
+To upgrade, build a fresh checkout. Change `PATH` only after the tests pass.
+To uninstall, remove the directory from `PATH`.
+
+### Shell completions
+
+Run `make completions` with Python 3.10 or later. This command creates files in `bin/completions`.
+
+- Bash — Source `zircon.bash`.
+- Zsh — Add the directory that contains `_zircon` to `fpath` before `compinit`.
+- Fish — Copy `zircon.fish` to `~/.config/fish/completions`.
+
+### Debian service
+
+The Debian package includes `conf/zircon.socket` and `conf/zircon.service`.
+Zircon supports one inherited TCP listener. The socket address and port must match the server configuration exactly.
+
+1. Review `/etc/zircon/production.conf`.
+2. Check that the dynamic service user can reach and read the site directory.
+3. Run `sudo systemctl daemon-reload`.
+4. Run `sudo systemctl enable --now zircon.socket`. The first connection starts the service.
+5. Read the log with `journalctl -u zircon.service -f`.
+
+For compatible changes, run `sudo systemctl reload zircon.service`.
+Stop both units before you change the listener. The example restarts the service on failure.
+It sets a limit of 8192 descriptors and a ten-second stop timeout.
+Adjust these values after load tests.
+
+The [container](../Dockerfile) builds a minimal static executable.
+Rebuild the image for each upgrade. See [operations](operations.md).
 
 ## Manual draft
 
-No channel below has been announced. Use a clean Apple silicon checkout,
-Xcode tools, Python 3.10+, Git, curl, GitHub CLI and Docker capable of running
-both Linux architectures. Update include/version.h, install.sh, the flake,
-extension and MCP metadata and the Unreleased changelog together. Commit
-and push to a review branch. Use a fresh semantic version for each release.
+The distribution channels below are still in preparation.
+Use a clean checkout on an Apple silicon Mac. Install Xcode tools, Python 3.10 or later, Git, curl and GitHub CLI.
+Docker must support both Linux architectures.
+
+1. Choose a new semantic version.
+2. Update `include/version.h`, `install.sh`, the Nix flake, the extension and the MCP metadata.
+3. Update the Unreleased section of the changelog.
+4. Commit the changes. Push the commit to a review branch.
+5. Run the release script with the new version.
 
 ```sh
 ./tools/release.sh v1.2.0
 ```
 
-This runs tests, builds, checks the extracted packages and installer, writes
-SHA256SUMS and NOTES.md, stages the stable formula and creates a GitHub
-**draft** at HEAD. Use ZIRCON_DRY_RUN=1 for local preparation only.
-On another Docker host run tools/linux-packages.sh at the same commit and
-copy artifacts/v1.2.0 including .sha256 files back before running the script.
-Use ZIRCON_BUILD_LINUX=1 to force rebuilds. Keep the original package bytes.
-Checksums detect accidental changes. They are distributed with the files,
-so they don't independently authenticate them. No notarization or signing.
+The script runs tests and builds packages. It checks the extracted packages and installer.
+It writes `SHA256SUMS` and `NOTES.md` and prepares the Homebrew formula.
+It creates a GitHub **draft** at HEAD. Set `ZIRCON_DRY_RUN=1` to prepare files locally without creating a draft.
+
+If you use another Docker host, run `tools/linux-packages.sh` there at the same commit.
+Copy `artifacts/v1.2.0`, including the `.sha256` files, to the Mac before you run the release script.
+Set `ZIRCON_BUILD_LINUX=1` to force a rebuild.
+
+Keep the original packages unchanged. Checksums detect accidental changes.
+The release includes both files and checksums, so the checksums alone cannot prove the origin of the files.
+The script does not sign or notarize the packages.
 
 ## Maintainer handoff
 
 Run from the reviewed commit. These are future publication steps, **not
 live installation instructions**. Stage offline with `./tools/channels.sh`
-(Node and npm required). Set `out="$PWD/artifacts/v1.2.0"`. Verify the draft
-SHA is in main after merge. If squash merging changes the chosen revision,
+(Node and npm required). Set `out="$PWD/artifacts/v1.2.0"`. After the merge, check that `main` contains the draft commit. If squash merging changes the chosen revision,
 regenerate from the desired commit and replace the draft before publication.
 Enable immutable releases before publishing. Check all eight assets first.
 
@@ -68,22 +86,22 @@ Enable immutable releases before publishing. Check all eight assets first.
 
 Build the wheel with `python3 -m build --wheel --outdir "$out" integrations/mcp`
 and the extension with `(cd integrations/vscode && vsce package --no-dependencies -o "$out/zircon.vsix")`.
-Validate integrations/mcp/server.json with mcp-publisher. Check repository
+Check `integrations/mcp/server.json` with `mcp-publisher`. Check repository
 names, publisher rights, registry policy and credentials immediately before
 any public action. Check that the published release and tag resolve to the
 reviewed commit before distributing downstream.
 
-After publication verify the installer with
+After publication, review the installer script first. Test the installer with
 `curl -fsSL https://github.com/erson/zircon/releases/download/v1.2.0/install.sh | sh`.
-It uses ~/.local/bin and ~/.local/lib/zircon. Review the script first.
+It uses `~/.local/bin` and `~/.local/lib/zircon`.
 Remove the installer-created symlink and matching version directory to uninstall.
-Debian files can be installed with apt using a local ./filename.deb path.
+To install a local Debian package, give apt the path `./filename.deb`.
 Bare apt installation needs a signed repository configured by the user.
 Windows needs a native backend before a winget submission.
 
-To offer apt by package name, copy the verified assets to a Linux checkout
+To offer apt by package name, copy the assets that passed the checks to a Linux checkout
 with apt-utils and GnuPG. Run `tools/apt-repo.sh "$SIGNING_KEY_FINGERPRINT"`
-with a dedicated release key. Verify the exported fingerprint independently.
+with a dedicated release key. Check the exported fingerprint independently.
 Publish the resulting apt directory to a dedicated HTTPS origin, for example
 `rsync -av "$out/apt/" "$APT_DEST/"` with the remote path set by the operator.
 Distribute the public key separately and configure clients with a signed-by

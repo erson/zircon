@@ -8,10 +8,10 @@ web root directory itself because each handler keeps an open directory descripto
 
 Use `bin/zircon check --config conf/server.conf` before starting. The accepted
 limits are 1–65535 for port, 1–86400 seconds for timeout and 256–1048576 bytes
-for max_request_size. IPv4 and IPv6 literals are accepted. Port auto uses a kernel-selected port. Unknown keys are errors.
+for max_request_size. Zircon accepts IPv4 and IPv6 literals. Port auto uses a kernel-selected port. Unknown keys are errors.
 The initial configuration uses the existing `www` directory.
 
-Use regular files below the root. Symlink traversal is disabled. Prepare
+Use regular files below the root. Zircon does not follow symbolic links. Prepare
 compressed copies with `gzip -c www/index.html > www/index.html.gz` and
 `brotli -c www/index.html > www/index.html.br`. Publish complete copies
 alongside the original and refresh them on each change. The server skips older
@@ -19,9 +19,9 @@ copies by modification time including nanoseconds. It does not check compressed 
 Brotli wins ties with gzip. Ranges refer to the selected representation.
 
 A GET can request one byte range. Multipart and If-Range requests get the full
-representation. Cache validators include a weak ETag and Last-Modified.
-If-Modified-Since matches the exact date returned by the server.
-Pipelining and request bodies are unsupported.
+representation. Cache validators include a weak `ETag` and `Last-Modified`.
+`If-Modified-Since` matches the exact date returned by the server.
+The static server does not support pipelining or request bodies.
 
 ## Routing and caching
 
@@ -62,7 +62,7 @@ ZIRCON_UPSTREAMS="127.0.0.1:8000 127.0.0.1:8001" caddy run --config conf/Caddyfi
 The default site is https://localhost:8443 with TLS 1.3 and HTTP/2 or HTTP/1.1.
 Caddy manages a local certificate. The sample disables automatic trust-store
 installation. Use `curl --cacert /path/to/local/root.crt --http2 https://localhost:8443/`
-with Caddy's local CA certificate. With no upstream variable only port 8000 is used.
+with Caddy's local CA certificate. Without an upstream variable, Caddy uses only port 8000.
 
 To drain the first instance, run
 `ZIRCON_UPSTREAMS=127.0.0.1:8001 caddy reload --config conf/Caddyfile`.
@@ -107,22 +107,30 @@ literal url() and @import references in CSS files. It skips data-URL
 srcsets, external URLs and fragment-only links. JavaScript routes, inline
 styles, escaped CSS values and SPA fallbacks need manual checks. On sites
 without .js files it flags selected assets with no static reference for
-review. Never delete files based solely on that warning. Common binary
+review. Never remove files solely because of that warning. Common binary
 signatures can reveal MIME mismatches. This is a heuristic. Missing index.html, invalid paths
 and broken links return a nonzero exit status. Images over 1 MiB and missing
 fresh gzip or Brotli copies for text assets at least 1 KiB produce warnings.
 The size estimate uses gzip on those uncompressed text assets.
 Doctor and Pack compare decompressed gzip content against the original.
-Brotli freshness checks use timestamps only. Pack validates _headers and
-_redirects with the server before embedding those control files.
+Brotli freshness checks use timestamps only. Pack checks `_headers` and
+`_redirects` with the server before embedding those control files.
 
-Only pack a trusted, stable build directory. Include index.html and files
-with supported extensions. Remove hidden files, symlinks, stale sidecars,
-paths with spaces, query or fragment delimiters and unsupported files first.
-Packed executables always use their embedded root. They reject --config
-and root overrides. All packaged assets are recoverable. Never include secrets. The output
-requires enough temporary space for the full site. Extraction uses a fixed-size output buffer. Normal exit removes the private directory. A crash or SIGKILL can leave
-it under /tmp/zircon-site-*. Build separately on each target platform.
+Pack only a trusted build directory. Keep its contents stable while Pack runs.
+Include `index.html`. Exclude secrets. Anyone can extract the files from the executable.
+
+Before you run Pack, exclude these items from the build directory.
+
+- Hidden files and symbolic links
+- Outdated compressed copies
+- Paths with spaces, query delimiters or fragment delimiters
+- Files with unsupported extensions
+
+The executable uses its embedded site directory. It rejects `--config` and overrides of the site directory.
+Allow enough temporary space for the entire site. Extraction uses a fixed-size buffer.
+The executable removes the private directory on normal exit.
+A crash or SIGKILL can leave the directory under `/tmp/zircon-site-*`.
+Build a separate executable for each [target platform](guide.md#sharing-a-build).
 
 ## Network simulation
 

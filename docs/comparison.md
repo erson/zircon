@@ -12,8 +12,8 @@ python3 bench/compare-local.py
 The harness creates a 16 KiB fixture, selects loopback ports and starts one
 server at a time. Eight Python threads each make a new HTTP/1.1 connection
 for each GET. After 200 warmup requests it checks the status and every byte
-of 2,000 responses in each of three trials. Results are rounded median
-requests per second. No TLS, external network or browser is involved.
+of 2,000 responses in each of three trials. The harness reports the median requests per second to the nearest integer.
+The test uses no TLS, external network or browser.
 The Python client, scheduler and short run length all affect the result.
 This is a reproducible workload, not a ranking of server capacity.
 

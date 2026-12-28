@@ -48,20 +48,20 @@ def detect(project):
     if not (root / "index.html").is_file():
         raise ValueError(f"{kind}: build the site first. Expected {root / 'index.html'}")
     if root.resolve() != root or (root / "index.html").is_symlink():
-        raise ValueError(f"Refusing symlinked output: {root}")
+        raise ValueError(f"Check {root} and its index.html file. Do not use symbolic links.")
     if (root / ".git").exists() or (root / "package.json").exists():
-        raise ValueError(f"Expected public output, found a project in {root}")
+        raise ValueError(f"Zircon found project files in {root}. Select a public build directory.")
     return kind, root, spa
 
 
 def register(commands):
-    preview = commands.add_parser("preview", help="Open the project's existing public build")
+    preview = commands.add_parser("preview", help="Open the existing site in a browser")
     preview.add_argument("project", nargs="?", type=Path, default=Path.cwd())
     preview.add_argument("--no-open", action="store_true", help="Don't launch a browser")
     preview.add_argument("--port", default="auto", help="Listen on this port (default: auto)")
     preview.add_argument("--spa", action=argparse.BooleanOptionalAction, default=None,
-                         help="Override detected SPA fallback")
-    commands.add_parser("worktrees", help="Serve built Git worktrees until Ctrl-C")
+                         help="Enable or disable the fallback to index.html for SPA routes")
+    commands.add_parser("worktrees", help="Start a preview for each Git worktree that has a build")
 
 
 def stop(child):
@@ -119,7 +119,7 @@ def run(args):
                 print(f"{label:<20} http://{label}.localhost:{ready['port']}/  {ready['url']}", flush=True)
                 children.append(child)
             if not children:
-                raise ValueError("No built worktrees found")
+                raise ValueError("No Git worktree contains a usable build. Build the site first.")
             while all(child.poll() is None for child in children):
                 time.sleep(.25)
             raise ValueError("A worktree preview exited unexpectedly")
