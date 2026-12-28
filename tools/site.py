@@ -342,6 +342,8 @@ def main():
     sys.path.insert(0, str(TOOLS))
     import integrations
     integrations.register(commands)
+    import sessions
+    sessions.register(commands)
     import preview
     preview.register(commands)
     import history
@@ -376,12 +378,18 @@ def main():
         return benchmark.run(args)
     if args.cmd in ('snapshot', 'rollback'):
         return history.run(args)
+    if args.cmd in ('record', 'replay') and not args.root:
+        args.root = preview.detect(Path.cwd())[1]
     if not args.root.is_dir() or args.root.is_symlink():
         raise ValueError('Expected a regular directory')
     files, errors = inventory(args.root)
     if args.cmd == 'doctor':
         return doctor(files, errors, args)
     elif not errors:
+        if args.cmd == "share":
+            return sessions.share(args)
+        if args.cmd in ('record', 'replay'):
+            return sessions.run(args, files)
         if CONTROL_FILES.intersection(files):
             subprocess.run([TOOLS.parent/'zircon', 'check', '--root', args.root],
                            stdout=subprocess.DEVNULL, check=True)

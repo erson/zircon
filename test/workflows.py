@@ -75,3 +75,15 @@ with tempfile.TemporaryDirectory() as tmp:
         out = sp.check_output([cli,'setup',client,'--dry-run'],cwd=root)
         assert b'ZIRCON_MCP_PYTHON' in out
     assert not (root/'.mcp.json').exists()
+    (root/'dist/private-name.txt').write_text('private-body')
+    with start(root,'record') as child:
+        url = child.stdout.readline().split()[1]
+        assert get(url.rstrip('/')+'/private-name.txt?token=private-query') == b'private-body'
+        assert get(url) == b'repo'
+    trace = (root/'session.json').read_text()
+    assert 'private' not in trace and 'http' not in trace
+    assert b'Replayed 2 requests' in sp.check_output([cli,'replay','session.json'],cwd=root)
+    malformed = json.loads(trace)
+    malformed['requests'] = [['GET','https://example.invalid']]
+    (root/'session.json').write_text(json.dumps(malformed))
+    assert sp.run([cli,'replay','session.json'],cwd=root,capture_output=True).returncode

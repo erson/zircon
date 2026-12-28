@@ -62,6 +62,8 @@ static void print_usage(const char *prog) {
     puts("  preview [PROJECT]  Open the built site with live reload");
     puts("  setup CLIENT       Add project MCP configuration (see setup --help)");
     puts("  worktrees          Preview built Git branches side by side");
+    puts("  record, replay     Trace successful static requests by file number");
+    puts("  share              Temporary private LAN HTTPS with a password");
     printf("  snapshot create|list|info|diff|prune [--root DIR]\n  rollback VERSION [--root DIR] [--dry-run]\n");
     printf("  mcp DIR            Start optional MCP tools over stdio\n");
     printf("  agent DIR          Loopback preview with JSON Lines and automatic port\n");
@@ -454,7 +456,7 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         if (argc > 3 || (argc == 3 && !parse_number(argv[2], 2, INT_MAX, &pid))) goto invalid;
         return control_reload(pid);
     }
-    if (argc > 1 && (!strcmp(argv[1], "setup") || !strcmp(argv[1], "preview") || !strcmp(argv[1], "worktrees") ||
+    if (argc > 1 && (!strcmp(argv[1], "share") || !strcmp(argv[1], "record") || !strcmp(argv[1], "replay") || !strcmp(argv[1], "setup") || !strcmp(argv[1], "preview") || !strcmp(argv[1], "worktrees") ||
                      !strcmp(argv[1], "mcp") || !strcmp(argv[1], "bench") || !strcmp(argv[1], "snapshot") || !strcmp(argv[1], "rollback") ||
                      !strcmp(argv[1], "doctor") || !strcmp(argv[1], "pack"))) {
         char exe[PATH_MAX], script[PATH_MAX];

@@ -42,7 +42,7 @@ all: setup $(TARGET) bin/zircon-tools/libzircon.a stage-tools
 .PHONY: stage-tools
 stage-tools: | setup
 	@mkdir -p bin/zircon-tools
-	@set -e; for src in tools/site.py tools/preview.py tools/integrations.py skills/zircon/SKILL.md tools/history.py tools/benchmark.py tools/mcp_server.py tools/packed.c; do \
+	@set -e; for src in tools/site.py tools/preview.py tools/integrations.py tools/sessions.py skills/zircon/SKILL.md tools/history.py tools/benchmark.py tools/mcp_server.py tools/packed.c; do \
 	    dst=bin/zircon-tools/$${src##*/}; cmp -s "$$src" "$$dst" || cp "$$src" "$$dst"; \
 	done
 
