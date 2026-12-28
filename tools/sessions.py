@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import signal
 import subprocess
-from urllib.parse import quote
 
 from preview import BINARY, stop
 
@@ -48,7 +47,8 @@ def agent(root, record=False):
 
 
 def run(args, files):
-    paths = ['/', *sorted('/' + quote(p) for p in files)]
+    paths = ['/', *sorted('/' + p for p in files if p.isascii() and p.isprintable()
+                         and not any(c in p for c in ' ?#'))]
     digest = hashlib.sha256(json.dumps(paths).encode()).hexdigest()
     if args.cmd == 'record':
         if args.root.resolve() in args.session.resolve().parents:
@@ -60,7 +60,13 @@ def run(args, files):
             print(f"Recording {ready['url']} (Ctrl+C to save)", flush=True)
             try:
                 for line in child.stderr:
-                    event = json.loads(line)
+                    # Reload diagnostics share stderr with JSON request events.
+                    try:
+                        event = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(event, dict) or not {'path', 'method', 'status'} <= event.keys():
+                        continue
                     index = indexes.get(event['path'])
                     if index is not None and event['method'] in ('GET', 'HEAD') and event['status'] == 200:
                         requests.append([event['method'], index])

@@ -15,9 +15,11 @@
 <main id="top">
 <section class="hero">
 <div><h1>Preview, inspect and package websites <em>from your terminal.</em></h1>
-<p>Give a teammate a working website in one executable. Check the build locally or let a coding agent inspect it over MCP.</p>
-<button id="copy" type="button"><b>Copy</b><code>git clone https://github.com/erson/zircon.git &amp;&amp; cd zircon &amp;&amp; make &amp;&amp; export PATH="$PWD/bin:$PATH"</code><span aria-hidden="true">⧉</span></button>
-<small id="notice" role="status">Build from source · macOS and Linux</small></div>
+<p>Give a teammate your static site in one executable. Check the build locally or let a coding agent inspect it over MCP.</p>
+<button id="copy" type="button"><b>Copy</b><code>git clone -b release/terminal-preview \
+https://github.com/erson/zircon.git &amp;&amp;
+cd zircon &amp;&amp; make &amp;&amp; export PATH="$PWD/bin:$PATH"</code><span aria-hidden="true">⧉</span></button>
+<small id="notice" role="status">Release candidate · macOS and Linux</small><small>Use Git, Make and a C compiler. Pack needs Python 3.10+ and zlib headers.</small></div>
 <div class="terminal" aria-label="Interactive example transcripts">
 <div class="controls"><button aria-pressed="true">Pack</button><button aria-pressed="false">Preview</button><button aria-pressed="false">Doctor</button></div>
 <svg viewBox="0 0 120 136" aria-hidden="true"><path d="M60 3 116 35V100L60 133 4 100V35Z M4 35 60 68 116 35 M60 68V133"/></svg>

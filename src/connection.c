@@ -488,6 +488,17 @@ static void process_request(connection_t *conn, size_t header_size) {
         return;
     }
     conn->file_fd = open_static(&conn->handler->cache, root, path, &st);
+    if (conn->file_fd < 0 && errno == ENOENT && clean) {
+        // Canonicalize directory URLs so browsers resolve relative assets correctly.
+        int index_fd = open_asset(root, req.path, "/index.html", &st);
+        if (index_fd >= 0) {
+            close(index_fd);
+            char extra[sizeof(req.path) + sizeof(query) + 16];
+            snprintf(extra, sizeof(extra), "Location: %s/%s\r\n", req.path, query);
+            response(conn, 307, extra, "text/plain", "", 0);
+            return;
+        }
+    }
     if (conn->file_fd < 0 && errno == ENOENT && (directory || clean) && spa) {
         path = "/index.html";
         conn->file_fd = open_static(&conn->handler->cache, root, path, &st);

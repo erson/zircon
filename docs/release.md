@@ -80,3 +80,16 @@ Remove the installer-created symlink and matching version directory to uninstall
 Debian files can be installed with apt using a local ./filename.deb path.
 Bare apt installation needs a signed repository configured by the user.
 Windows needs a native backend before a winget submission.
+
+To offer apt by package name, copy the verified assets to a Linux checkout
+with apt-utils and GnuPG. Run `tools/apt-repo.sh "$SIGNING_KEY_FINGERPRINT"`
+with a dedicated release key. Verify the exported fingerprint independently.
+Publish the resulting apt directory to a dedicated HTTPS origin, for example
+`rsync -av "$out/apt/" "$APT_DEST/"` with the remote path set by the operator.
+Distribute the public key separately and configure clients with a signed-by
+keyring and the flat suite ./ before running apt update. Never distribute
+the test key. Keep old packages available across index updates.
+
+Keep the review branch until updating both clone snippets to the public
+tag or the default branch. Published Pages switches the clone command to
+the latest stable tag when the GitHub API is available.

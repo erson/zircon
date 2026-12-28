@@ -58,6 +58,7 @@ static void print_platform_info(void) {
 static void print_usage(const char *prog) {
     printf("Zircon " ZIRCON_VERSION " — Preview, inspect and package websites from your terminal.\n\n");
     printf("Usage: %s [serve|check] [DIR] [OPTIONS]\n", prog);
+    puts("Commands:");
     puts("  --version          Print the installed version");
     puts("  preview [PROJECT]  Open the built site with live reload");
     puts("  setup CLIENT       Add project MCP configuration (see setup --help)");
@@ -71,12 +72,12 @@ static void print_usage(const char *prog) {
     printf("  agent --describe   Show the automation contract as JSON\n");
     printf("  reload [PID]       Reload the server started here or select by PID\n");
     printf("  bench DIR          Benchmark verified loopback responses\n");
-    printf("  doctor DIR         Check local links, files and compression\n");
-    printf("  pack DIR -o FILE   Build a native standalone site\n");
-    printf("Options:\n");
+    printf("  doctor DIR         Check site quality. Use --report for HTML and JSON\n");
+    printf("  pack DIR -o FILE   Build a standalone site (see pack --help for targets)\n");
     printf("  init               Create zircon.conf in the current directory\n");
     printf("  check              Validate options and web root without listening\n");
     printf("  serve              Start the server (default)\n");
+    printf("Server options:\n");
     printf("  --config FILE      Load config from FILE\n");
     printf("  --platform-info    Show platform capabilities\n");
     printf("  --workers N        Run with N worker threads (0=auto, default=single-threaded)\n");
@@ -476,8 +477,7 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
         strcat(script, "/zircon-tools/site.py");
         char **args = calloc(argc + 3, sizeof(*args));
         if (!args) return 1;
-        char *python = (!strcmp(argv[1], "mcp") ||
-                     !strcmp(argv[1], "setup")) ? getenv("ZIRCON_MCP_PYTHON") : NULL;
+        char *python = (!strcmp(argv[1], "mcp") || !strcmp(argv[1], "setup")) ? getenv("ZIRCON_MCP_PYTHON") : NULL;
         args[0] = python && *python ? python : "python3";
         args[1] = "-IB";
         args[2] = script;

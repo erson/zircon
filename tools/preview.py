@@ -22,7 +22,11 @@ def detect(project):
         data = json.loads(manifest.read_text())
         if not isinstance(data, dict):
             raise ValueError(f"Invalid project manifest: {manifest}")
-        deps = set(data.get("dependencies", {})) | set(data.get("devDependencies", {}))
+        for key in ("dependencies", "devDependencies"):
+            mapping = data.get(key, {})
+            if not isinstance(mapping, dict):
+                raise ValueError(f"Invalid {key} in {manifest}")
+            deps.update(mapping)
     if "next" in deps or any(project.glob("next.config.*")):
         kind, folder, spa = "Next.js static export", "out", False
     elif "astro" in deps or any(project.glob("astro.config.*")):

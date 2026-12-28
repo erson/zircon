@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as tmp:
         site = project / folder
         (site/'guide').mkdir(parents=True)
         (site/'guide/index.html').write_text('nested')
-        (site/'index.html').write_text('<img src="404.png"><a href="/guide/">guide</a>')
+        (site/'index.html').write_text('<img src="404.png"><a href="/guide">guide</a>')
         if kind == 'hugo':
             (project/'hugo.toml').touch()
         elif kind == 'flutter':
@@ -45,6 +45,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert str(site) in child.stdout.readline()
             url = child.stdout.readline().split()[1].rstrip('/') + '/'
             assert b'404.png' in get(url) and b'nested' in get(url+'guide/')
+            with urlopen(url+'guide?lang=en', timeout=4) as response:
+                assert response.url.endswith('/guide/?lang=en') and b'nested' in response.read()
             if spa:
                 assert b'404.png' in get(url+'dashboard')
         result = sp.run([cli,'doctor',site,'--report','--json'], cwd=project, capture_output=True)
@@ -67,18 +69,27 @@ with tempfile.TemporaryDirectory() as tmp:
     for project in (root, second):
         (project/'dist').mkdir()
         (project/'dist/index.html').write_text(project.name)
+    invalid = base/'invalid'
+    git('worktree','add','-b','invalid',invalid)
+    (invalid/'package.json').write_text('{"dependencies":null}')
     with start(root,'worktrees') as child:
         for project, label in [(root, 'main'), (second, 'feature-ui')]:
             line = child.stdout.readline()
             assert label+'.localhost:' in line and get(line.split()[-1]) == project.name.encode()
+        assert child.poll() is None
+    (root/'dist/index.html').write_text('<meta name=title content=Hello>')
+    report = json.loads(sp.check_output([cli,'doctor','dist','--json'],cwd=root))
+    assert 'Missing title: index.html' in report['warnings']
+    (root/'dist/index.html').write_text('repo')
     for client in ('cursor','claude','codex','vscode','opencode'):
         out = sp.check_output([cli,'setup',client,'--dry-run'],cwd=root)
         assert b'ZIRCON_MCP_PYTHON' in out
     assert not (root/'.mcp.json').exists()
-    (root/'dist/private-name.txt').write_text('private-body')
+    (root/'dist/private+name.txt').write_text('private-body')
     with start(root,'record') as child:
         url = child.stdout.readline().split()[1]
-        assert get(url.rstrip('/')+'/private-name.txt?token=private-query') == b'private-body'
+        assert get(url.rstrip('/')+'/private+name.txt?token=private-query') == b'private-body'
+        sp.run([cli, 'reload'], cwd=root, check=True)
         assert get(url) == b'repo'
     trace = (root/'session.json').read_text()
     assert 'private' not in trace and 'http' not in trace

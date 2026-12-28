@@ -19,8 +19,8 @@ Zircon   http://127.0.0.1:8080
 
 ## Try it
 
-Reviewing the first release before merge? Add `--branch release/terminal-preview`
-after `git clone` below. For an existing checkout start with `make`.
+The commands below use the release candidate branch. From an existing
+checkout of that branch, start with `make`.
 
 Build from source on macOS or Linux. Use Git, Make and a C compiler. The site
 tools below require Python 3.10 or newer. Pack also needs zlib headers.
@@ -29,7 +29,7 @@ On Debian, install the prerequisites with
 On macOS use the Xcode Command Line Tools and a recent Python.
 
 ```sh
-git clone https://github.com/erson/zircon.git
+git clone -b release/terminal-preview https://github.com/erson/zircon.git
 cd zircon
 make
 export PATH="$PWD/bin:$PATH"

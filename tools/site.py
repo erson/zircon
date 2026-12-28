@@ -84,7 +84,9 @@ class Links(HTMLParser):
         if tag == 'html' and values.get('lang'):
             self.features.add('lang')
         if tag == 'meta' and (values.get('content') or '').strip():
-            self.features.add((values.get('name') or values.get('property') or '').lower())
+            feature = (values.get('name') or values.get('property') or '').lower()
+            if feature in ('viewport', 'description', 'og:title', 'og:image', 'og:description'):
+                self.features.add(feature)
         if tag == 'img' and 'alt' not in values and values.get('role') not in ('none', 'presentation') and values.get('aria-hidden') != 'true':
             self.missing_alt.append(self.getpos()[0])
         if tag == 'title':
@@ -212,6 +214,8 @@ def doctor(files, errors, args):
                 dest += 'index.html'
             elif not Path(dest).suffix and dest + '.html' in files:
                 dest += '.html'
+            elif not Path(dest).suffix and dest + '/index.html' in files:
+                dest += '/index.html'
             if not dest.isascii() or " " in dest or dest not in files or Path(dest).suffix.lower()[1:] not in ASSETS:
                 broken += 1
                 errors.append(f'Broken link in {name}:{line}: {url}')

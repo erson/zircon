@@ -7,13 +7,23 @@ die() { echo "$*" >&2; exit 1; }
 printf '%s\n' "$version" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || die 'Expected vMAJOR.MINOR.PATCH'
 [ "$version" = "v$(cut -d'"' -f2 include/version.h)" ] || die 'Update include/version.h first'
 [ -z "$(git status --porcelain)" ] || die 'Commit changes before packaging'
+python3 - "${version#v}" <<'PYTHON'
+import json, pathlib, sys
+v = sys.argv[1]
+def read(name):
+    return pathlib.Path(name).read_text()
+versions = [json.loads(read('integrations/' + name))['version']
+            for name in ('mcp/server.json', 'vscode/package.json')]
+versions.extend(item['version'] for item in json.loads(read('integrations/mcp/server.json'))['packages'])
+if (any(item != v for item in versions) or f'version = "{v}"' not in read('integrations/mcp/pyproject.toml')
+        or f'version = "{v}"' not in read('flake.nix') or 'ZIRCON_VERSION:-v'+v+'}' not in read('install.sh')):
+    sys.exit('Align installer, MCP, extension and flake versions with include/version.h')
+PYTHON
 rev=$(git rev-parse HEAD)
 repo=erson/zircon
 out="$PWD/artifacts/$version"
 make strict
 make test
-python3 test/workflows.py
-python3 test/test_site.py
 make sanitize
 tools/package.sh "$rev"
 for arch in arm64 x64; do

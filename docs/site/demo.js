@@ -28,7 +28,7 @@ byId("copy").onclick = async () => {
   const code = document.querySelector("#copy code");
   try {
     await navigator.clipboard.writeText(code.textContent);
-    byId("notice").textContent = "Copied. Paste in a terminal with Git, Make and a C compiler.";
+    byId("notice").textContent = "Copied. Paste in a terminal to build Zircon.";
   } catch {
     getSelection().selectAllChildren(code);
     byId("notice").textContent = "Command selected. Press Ctrl+C or ⌘C to copy.";
@@ -42,6 +42,9 @@ if (location.hostname === "erson.github.io") {
     .then(release => {
       if (!release || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) return;
       const tag = release.tag_name;
+      const code = document.querySelector("#copy code");
+      code.textContent = code.textContent.replace("release/terminal-preview", tag);
+      byId("notice").textContent = "Build " + tag + " · macOS and Linux";
       for (const row of document.querySelectorAll("[data-id]")) {
         const file = "zircon-" + tag + "-" + row.dataset.id + ".tar.gz";
         if (!release.assets.some(asset => asset.name === file)) continue;
