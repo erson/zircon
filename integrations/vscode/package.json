@@ -1,7 +1,7 @@
 {
   "name": "zircon-preview",
   "publisher": "erson",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "displayName": "Zircon Preview",
   "description": "Preview the built workspace or inspect a public output folder with Zircon.",
   "repository": {"type": "git", "url": "https://github.com/erson/zircon.git"},

@@ -4,6 +4,15 @@ All notable changes to the Zircon project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.2.1]
+
+### Maintenance
+- Remove unused platform checks and internal server helpers. The command line stays the same.
+- Add a regression test for `zircon --platform-info`.
+- Document how to install prebuilt packages from GitHub Releases.
+
+## [1.2.0]
+
 ### Release highlights
 - Preview framework builds and run multiple built Git worktrees together.
 - Save HTML and JSON Doctor reports and set warning and error limits for CI.
