@@ -43,7 +43,7 @@ if (location.hostname === "erson.github.io") {
       if (!release || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) return;
       const tag = release.tag_name;
       const code = document.querySelector("#copy code");
-      code.textContent = code.textContent.replace("release/terminal-preview", tag);
+      code.textContent = code.textContent.replace("git clone ", "git clone -b " + tag + " ");
       byId("notice").textContent = "Build " + tag + " · macOS and Linux";
       for (const row of document.querySelectorAll("[data-id]")) {
         const file = "zircon-" + tag + "-" + row.dataset.id + ".tar.gz";
@@ -57,3 +57,17 @@ if (location.hostname === "erson.github.io") {
       }
     }).catch(() => {});
 }
+
+const crystal = byId("crystal");
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+function rotate(running) {
+  crystal.classList.toggle("running", running);
+  const action = running ? "Pause" : "Rotate";
+  crystal.title = action + " crystal";
+  crystal.setAttribute("aria-label", crystal.title);
+  byId("motion").textContent = (running ? "Ⅱ " : "↻ ") + action;
+}
+crystal.hidden = false;
+rotate(!motion.matches);
+motion.addEventListener("change", () => rotate(!motion.matches));
+crystal.onclick = () => rotate(!crystal.classList.contains("running"));

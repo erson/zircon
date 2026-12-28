@@ -1,4 +1,4 @@
-<img src="docs/site/zircon.svg" width="56" alt="">
+<img src="docs/site/zircon.svg" width="64" alt="">
 
 # Zircon
 
@@ -19,8 +19,7 @@ Zircon   http://127.0.0.1:8080
 
 ## Try it
 
-The commands below use the release candidate branch. From an existing
-checkout of that branch, start with `make`.
+From an existing checkout, start with `make`.
 
 Build from source on macOS or Linux. Use Git, Make and a C compiler. The site
 tools below require Python 3.10 or newer. Pack also needs zlib headers.
@@ -29,7 +28,7 @@ On Debian, install the prerequisites with
 On macOS use the Xcode Command Line Tools and a recent Python.
 
 ```sh
-git clone -b release/terminal-preview https://github.com/erson/zircon.git
+git clone https://github.com/erson/zircon.git
 cd zircon
 make
 export PATH="$PWD/bin:$PATH"
@@ -89,6 +88,20 @@ zircon setup codex --root examples/dist --dry-run
 Remove `--dry-run` to write project configuration. Other clients include
 Claude Code, Cursor, OpenCode and VS Code. [Installation and permissions](docs/clients.md)
 · [Agent protocol](docs/agents.md) · [MCP tools](docs/mcp.md).
+
+## Why Zircon?
+
+A tiny zircon crystal from [Jack Hills in Western Australia](https://www.nature.com/articles/35051550)
+has survived for roughly 4.4 billion years. The rock it formed in is long gone.
+
+The web changes a little faster.
+
+Imagine opening a prototype years from now. The build tool has changed,
+the dependencies have moved on and nobody remembers the setup. A site
+packed with Zircon carries its files and a small C server. On a compatible
+machine, you can open it without rebuilding the project.
+
+**Built to outlast the stack.** Run `zircon --about` to see the crystal in your terminal.
 
 ## Scope and verification
 
