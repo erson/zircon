@@ -4,7 +4,6 @@
 #include <stdint.h>
 #include <string.h>
 #include <strings.h>
-#include <time.h>
 #include <errno.h>
 #include <arpa/inet.h>
 
@@ -110,26 +109,6 @@ const char *http_get_mime_type(const char *path) {
     
     fprintf(stderr, "INFO: Heuristic detection for '%s' found no matching magic number. Defaulting to application/octet-stream.\n", path);
     return "application/octet-stream"; // Default fallback
-}
-
-/**
- * Generate an ETag based on file metadata
- * 
- * Creates a weak ETag (prefixed with W/) based on the file's last modification time
- * and size. This allows browsers to cache content and validate freshness without
- * downloading the entire file again.
- *
- * @param mtime The file's last modification time
- * @param size The file size in bytes
- * @return A newly allocated string containing the ETag (caller must free)
- */
-char *http_generate_etag(time_t mtime, size_t size) {
-    char *etag = malloc(64);
-    if (!etag) return NULL;
-    
-    /* Generate weak ETag based on modification time and size */
-    snprintf(etag, 64, "W/\"%lx-%lx\"", (unsigned long)mtime, (unsigned long)size);
-    return etag;
 }
 
 /**

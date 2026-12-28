@@ -10,6 +10,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 binary = os.environ.get('ZIRCON_BIN', 'bin/zircon')
+info = subprocess.check_output([binary, '--platform-info'], text=True)
+for section in ('OS:', 'Architecture:', 'Compiler:', 'Event Backend:', 'I/O Features:', 'SIMD Capabilities:'):
+    assert section in info, info
 assert b'Jack Hills' in subprocess.check_output([binary, '--about'])
 assert subprocess.check_output([binary, '--version']).splitlines() == [
     ('zircon ' + Path('include/version.h').read_text().split('"')[1]).encode()]

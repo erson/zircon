@@ -1086,7 +1086,3 @@ void connection_handler_close_all(connection_handler_t *handler,
         }
     }
 }
-
-rate_limiter_t *connection_handler_get_rate_limiter(connection_handler_t *handler) {
-    return handler ? handler->rate_limiter : NULL;
-}

@@ -90,17 +90,3 @@ int platform_thread_set_name(const char *name) {
     return -1;
 #endif
 }
-
-const char *platform_thread_affinity_method(void) {
-#if defined(ZIRCON_LINUX)
-    return "pthread_setaffinity_np";
-#elif defined(ZIRCON_MACOS)
-    return "thread_policy_set (Mach)";
-#elif defined(ZIRCON_FREEBSD)
-    return "cpuset_setaffinity";
-#elif defined(ZIRCON_WINDOWS)
-    return "SetThreadAffinityMask";
-#else
-    return "unsupported";
-#endif
-}

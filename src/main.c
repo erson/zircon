@@ -29,14 +29,8 @@
 #include <fcntl.h>
 #include <strings.h>
 #include "platform/detect.h"
+#include "platform/sendfile.h"
 #include "platform/thread_pool.h"
-
-void platform_detect_init(void);
-void platform_print_info(void);
-int platform_has_sendfile_support(void);
-const char *platform_sendfile_method(void);
-const char *platform_get_event_backend_name(void);
-unsigned int platform_cpu_count(void);
 
 static volatile sig_atomic_t g_reload;
 static volatile sig_atomic_t g_shutdown = 0;
@@ -47,7 +41,6 @@ static void get_timestamp_str(char *buffer, size_t size) {
 }
 
 static void print_platform_info(void) {
-    platform_detect_init();
     platform_print_info();
     printf("sendfile:     %s (%s)\n", 
            platform_has_sendfile_support() ? "yes" : "no",

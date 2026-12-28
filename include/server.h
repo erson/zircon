@@ -50,6 +50,5 @@ bool refresh_config(const server_config_t *cfg, server_config_t *next);
 server_t *server_create(const server_config_t *config);
 void server_destroy(server_t *server);
 bool server_run(server_t *server);
-void server_stop(server_t *server);
 
 #endif /* SERVER_H */
