@@ -1,5 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Zircon">
-  <path fill="#009e62" d="M7 8h50L43 21H7zm50 48H7l14-13h36z"/>
-  <path fill="#005340" d="M37 8h20L27 56H7z"/>
-  <path fill="#20cd83" d="M7 8h30L23 21H7z"/>
+  <path fill="#00865c" d="M32 1 57 15v34L32 63 7 49V15Z"/>
+  <path fill="#30d699" d="M32 1v15H7v-1Z"/>
+  <path fill="#00b87e" d="M32 1 57 15v1H32ZM7 16l25 16L7 49Z"/>
+  <path fill="#004536" d="M57 15v34L32 32ZM7 49h25v14Z"/>
+  <path fill="#00604c" d="M32 49h25L32 63Z"/>
+  <path fill="#f8fffb" d="M14 16h36v6L27 41h23v7H14v-6l23-19H14Z"/>
 </svg>

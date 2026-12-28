@@ -87,6 +87,9 @@ if git rev-parse --verify -q "refs/tags/$version" >/dev/null; then
 fi
 remote=$(git ls-remote --tags origin "refs/tags/$version")
 [ -z "$remote" ] || die "Remote tag $version already exists"
+codename=$(awk -F ' *[|] *' -v tag="$version" '$2 == tag {print $3; exit}' docs/release.md)
+title="Zircon $version"
+if [ -n "$codename" ]; then title="$title — $codename"; fi
 cd "$out"
 gh release create "$version" "$@" SHA256SUMS --repo "$repo" --draft --target "$rev" \
-    --title "Zircon $version" --notes-file NOTES.md
+    --title "$title" --notes-file NOTES.md

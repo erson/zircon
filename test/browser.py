@@ -61,6 +61,18 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         with page.expect_event('load', timeout=6000):
             server, _ = start(url.rsplit(':',1)[1])
         assert not errors, errors
+
+        landing = browser.new_page(reduced_motion="reduce")
+        landing.goto(Path('docs/site/index.html').resolve().as_uri())
+        gem = landing.locator('.mineral')
+        expect(gem).to_have_css('animation-play-state', 'paused')
+        landing.get_by_role('button', name='Rotate crystal').press('Enter')
+        expect(gem).to_have_css('animation-play-state', 'running')
+        landing.get_by_role('button', name='Pause crystal').press('Space')
+        expect(gem).to_have_css('animation-play-state', 'paused')
+        for width in (320, 390, 920, 1440):
+            landing.set_viewport_size(dict(width=width, height=850))
+            assert landing.evaluate('document.documentElement.scrollWidth <= innerWidth')
     finally:
         browser.close()
         server.terminate()

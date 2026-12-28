@@ -59,6 +59,7 @@ static void print_usage(const char *prog) {
     printf("Zircon " ZIRCON_VERSION " — Preview, inspect and package websites from your terminal.\n\n");
     printf("Usage: %s [serve|check] [DIR] [OPTIONS]\n", prog);
     puts("Commands:");
+    puts("  --about            Show the Zircon crystal and project story");
     puts("  --version          Print the installed version");
     puts("  preview [PROJECT]  Open the built site with live reload");
     puts("  setup CLIENT       Add project MCP configuration (see setup --help)");
@@ -640,6 +641,16 @@ static bool refresh(server_config_t *next) {
 }
 
 int main(int argc, char *argv[]) {
+    if (argc == 2 && !strcmp(argv[1], "--about")) {
+        puts("     /\\     Zircon " ZIRCON_VERSION);
+        puts("   /____\\   Built to outlast the stack.");
+        puts("   | == |");
+        puts("   |  / |   A tiny crystal from Jack Hills survived");
+        puts("   | == |   for 4.4 billion years. The web changes");
+        puts("   \\____/   a little faster.");
+        puts("     \\/");
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--version")) {
         puts("zircon " ZIRCON_VERSION);
         return 0;

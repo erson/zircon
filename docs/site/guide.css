@@ -1,4 +1,4 @@
-:root{--ink:#042b25;--green:#008354;--paper:#fcf9f2;--mint:#a7f4c1;--rule:1px solid #69827b}
+:root{--ink:#071f1d;--green:#008354;--paper:#f8fbf9;--mint:#a7f4c1;--rule:1px solid #69827b}
 *{box-sizing:border-box}
 body{margin:auto;padding:0 4vw;max-width:1560px;background:var(--paper);color:var(--ink);font:17px/1.48 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
 header,nav,.brand,.controls,footer,#copy,li{display:flex;align-items:center}
@@ -27,8 +27,7 @@ code,pre,.terminal,.bars,b,small{font-family:ui-monospace,"SFMono-Regular",Conso
 #copy span{font-size:1.3rem;margin-left:auto}
 #copy code{overflow-wrap:anywhere;white-space:pre-wrap}
 small{display:block;margin-top:.7rem;font-size:.76rem}
-.terminal{position:relative;background:#032f25;color:var(--mint);border-radius:12px;padding:1.3rem 2rem;display:flex;flex-direction:column;font-size:clamp(.84rem,1.12vw,1.1rem);min-height:23rem}
-.terminal svg{position:absolute;width:20%;right:7%;top:32%;stroke:currentColor;stroke-width:1.5;fill:none}
+.terminal{position:relative;background:#05231f;color:var(--mint);border-radius:12px;padding:1.3rem 2rem;display:flex;flex-direction:column;font-size:clamp(.84rem,1.12vw,1.1rem);min-height:23rem}
 .controls{gap:1rem;color:#f7fbef;border-bottom:1px solid #8fb1a5}
 .controls button{padding:.6rem 1rem .9rem;border-bottom:3px solid transparent}
 .controls button:hover{color:var(--mint)}
@@ -60,6 +59,37 @@ ul{list-style:none;padding:0}
 li{padding:.5rem 0;border-bottom:var(--rule)}
 li:after{content:"Pending";font: .8rem monospace}
 li.available:after{display:none}
-@media(max-width:1100px){.terminal svg{display:none}.terminal pre{max-width:100%}.terminal{padding:1rem 1.25rem}}
+@media(max-width:1100px){.terminal{padding:1rem 1.25rem}}
 @media(max-width:850px){.hero,.columns{grid-template-columns:100%;gap:2rem}.hero{padding:2.5rem 0}.terminal{min-height:20rem}h1{font-size:clamp(2.4rem,7vw,3.7rem)}nav{gap:1rem}body{font-size:1rem}}
 @media(max-width:590px){body{padding:0 5vw}.brand{font-size:1.2rem;gap:.35rem}.brand img{width:28px}nav a:nth-child(2),nav a:nth-child(3){display:none}nav{font-size:.9rem}.controls{gap:.45rem}.controls button{padding:.6rem}.bars{font-size:.77rem}.terminal pre{font-size:clamp(.68rem,3.2vw,.85rem)}.terminal{min-height:18rem}#copy{display:grid;grid-template-columns:1fr auto;gap:.3rem}#copy b{border:0}#copy code{grid-column:1/-1;grid-row:2;font-size:clamp(.67rem,3.1vw,.8rem)}footer{font-size:.75rem}}
+.story{display:grid;grid-template-columns:46fr 54fr;gap:5%;border-top:var(--rule);margin-top:3rem;padding-top:2.4rem}
+.story small{letter-spacing:.12em;color:var(--green);margin:0 0 1rem}
+.story p:first-child{margin-top:0}
+.story p:last-child{margin-bottom:0}
+#crystal{position:absolute;top:50%;right:4%;width:24%;height:15em;transform:translateY(-45%);font-size:clamp(.75rem,1.1vw,1.15rem);color:var(--mint)}
+#motion{position:absolute;bottom:0;left:0;right:0;font-size:.75rem}
+.mineral,.mineral i{position:absolute;width:4.5em;height:6em;transform-style:preserve-3d}
+.mineral{left:calc(50% - 2.25em);top:3.6em;animation:spin 24s linear infinite;animation-play-state:paused}
+#crystal.running .mineral{animation-play-state:running}
+@keyframes spin{
+  from{transform:rotateZ(12deg) rotateX(-16deg) rotateY(-32deg)}
+  to{transform:rotateZ(12deg) rotateX(-16deg) rotateY(328deg)}
+}
+/* Four square-section faces meet the caps at a 45 degree slope. */
+.mineral i{inset:0;transform:rotateY(var(--side)) translateZ(2.25em);backface-visibility:hidden;
+  background:linear-gradient(115deg,#effffb70,transparent 35%),linear-gradient(55deg,#00392f44 46%,transparent 46%),var(--facet);
+  box-shadow:inset 0 0 0 1px #beffe966}
+.mineral i:nth-child(1){--side:0deg;--facet:#10b982}
+.mineral i:nth-child(2){--side:90deg;--facet:#006250}
+.mineral i:nth-child(3){--side:180deg;--facet:#53dcb0}
+.mineral i:nth-child(4){--side:270deg;--facet:#058367}
+.mineral i:before,.mineral i:after{content:"";position:absolute;left:0;width:100%;height:3.182em;background:linear-gradient(50deg,var(--facet) 35%,#c7ffea);clip-path:polygon(0 100%,50% 0,100% 100%);bottom:100%;transform-origin:bottom;transform:rotateX(45deg);backface-visibility:hidden}
+.mineral i:after{top:100%;transform-origin:top;transform:rotateX(-45deg);clip-path:polygon(0 0,50% 100%,100% 0);background:linear-gradient(130deg,var(--facet),#01261f)}
+@media(hover:hover) and (pointer:fine){#crystal:hover #motion{text-decoration:underline}}
+@media(max-width:850px){.story{grid-template-columns:1fr;gap:1.2rem}.story h2{max-width:22ch}}
+@media(max-width:590px){
+  .terminal pre{max-width:100%;margin:1.3rem 0 .25rem}
+  #crystal{position:relative;width:100%;height:11rem;top:auto;right:auto;transform:none;order:1;font-size:.68rem;margin:0 auto .5rem}
+  .bottom{order:2}
+  footer{gap:1rem}footer a{white-space:nowrap}
+}

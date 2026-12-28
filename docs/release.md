@@ -90,6 +90,19 @@ Distribute the public key separately and configure clients with a signed-by
 keyring and the flat suite ./ before running apt update. Never distribute
 the test key. Keep old packages available across index updates.
 
-Keep the review branch until updating both clone snippets to the public
-tag or the default branch. Published Pages switches the clone command to
-the latest stable tag when the GitHub API is available.
+## Release names
+
+Use the mineral’s history as inspiration for release titles. Keep package
+versions, tags and CLI version output numeric. The release script reads this table when naming a draft. Entries are
+provisional until publication.
+
+| Version | Name |
+| --- | --- |
+| v1.2.0 | Jack Hills |
+| v1.3.0 | Hadean |
+| v1.4.0 | Archean |
+| v1.5.0 | Craton |
+| v2.0.0 | Pangaea |
+
+The landing page builds the default branch until a stable release is
+available through the GitHub API. It then pins the clone to that tag.

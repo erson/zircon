@@ -16,13 +16,15 @@
 <section class="hero">
 <div><h1>Preview, inspect and package websites <em>from your terminal.</em></h1>
 <p>Give a teammate your static site in one executable. Check the build locally or let a coding agent inspect it over MCP.</p>
-<button id="copy" type="button"><b>Copy</b><code>git clone -b release/terminal-preview \
-https://github.com/erson/zircon.git &amp;&amp;
+<button id="copy" type="button"><b>Copy</b><code>git clone https://github.com/erson/zircon.git &amp;&amp;
 cd zircon &amp;&amp; make &amp;&amp; export PATH="$PWD/bin:$PATH"</code><span aria-hidden="true">⧉</span></button>
-<small id="notice" role="status">Release candidate · macOS and Linux</small><small>Use Git, Make and a C compiler. Pack needs Python 3.10+ and zlib headers.</small></div>
+<small id="notice" role="status">Build from source · macOS and Linux</small><small>Use Git, Make and a C compiler. Pack needs Python 3.10+ and zlib headers.</small></div>
 <div class="terminal" aria-label="Interactive example transcripts">
 <div class="controls"><button aria-pressed="true">Pack</button><button aria-pressed="false">Preview</button><button aria-pressed="false">Doctor</button></div>
-<svg viewBox="0 0 120 136" aria-hidden="true"><path d="M60 3 116 35V100L60 133 4 100V35Z M4 35 60 68 116 35 M60 68V133"/></svg>
+<button id="crystal" hidden title="Pause rotation" aria-label="Pause crystal rotation">
+<span class="mineral" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+<span id="motion">Ⅱ Pause</span>
+</button>
 <pre id="session" aria-live="polite">$ zircon pack examples/dist -o postcard
 Packed 3 files into postcard
 
@@ -87,6 +89,11 @@ python3 bench/compare-local.py</pre>
 </section>
 </div>
 </div>
+<section class="story" id="why">
+<div><small>WHY ZIRCON? &nbsp; / &nbsp; ZrSiO<sub>4</sub></small><h2>Built to outlast the stack.</h2></div>
+<div><p>A zircon crystal found in <a href="https://www.nature.com/articles/35051550">Jack Hills, Western Australia</a>, survived for roughly 4.4 billion years. The rock it formed in is long gone.</p>
+<p>The web changes a little faster. Pack a prototype today and you can run it on a compatible machine long after you’ve forgotten how to build it.</p></div>
+</section>
 </main>
-<footer>Experimental developer tool · MIT license <a href="#top">Back to top ↑</a></footer>
+<footer>4.4 billion years of inspiration · MIT license <a href="#top">Back to top ↑</a></footer>
 </html>
