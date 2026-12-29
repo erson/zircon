@@ -1,0 +1,9 @@
+[Unit]
+Description=Check Zircon main twice an hour
+
+[Timer]
+OnCalendar=*-*-* *:17,47:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

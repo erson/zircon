@@ -1,0 +1,10 @@
+[Unit]
+Description=Zircon Linux tests and packaging
+After=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+WorkingDirectory=%h/.local/share/zircon-ci
+ExecStart=/bin/bash %h/.local/share/zircon-ci/run.sh
+TimeoutStartSec=30min
