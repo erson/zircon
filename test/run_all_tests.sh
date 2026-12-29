@@ -191,6 +191,7 @@ run_integration_tests() {
     run_test agent "python3 test/agent.py"
     run_test workflows "python3 test/workflows.py"
     run_test site_tools "python3 test/test_site.py"
+    run_test optimize "python3 test/optimize.py"
     run_test features "python3 test/features.py"
     run_test reload "python3 test/reload.py"
     run_test history "python3 test/history.py"

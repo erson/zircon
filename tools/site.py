@@ -497,6 +497,8 @@ def main():
             sub.add_argument('--name', default='Zircon site', help='Label shown by the app with --about')
             sub.add_argument('--app-version', default='dev', help='Version shown by the app with --about')
     sys.path.insert(0, str(TOOLS))
+    import optimize
+    optimize.register(commands, byte_limit)
     import integrations
     integrations.register(commands)
     import sessions
@@ -544,7 +546,11 @@ def main():
     files, errors = inventory(args.root)
     if args.cmd == 'doctor':
         return doctor(files, errors, args)
-    elif not errors:
+    if args.cmd == 'optimize':
+        if errors:
+            raise ValueError('\n'.join(errors))
+        return optimize.run(files, args)
+    if not errors:
         if args.cmd == "share":
             return sessions.share(args)
         if args.cmd in ('record', 'replay'):
@@ -562,7 +568,7 @@ if __name__ == '__main__':
     try:
         sys.exit(main())
     except (OSError, ValueError, KeyError, TypeError, EOFError, subprocess.CalledProcessError) as error:
-        if sys.argv[1:2] == ['doctor'] and '--json' in sys.argv:
+        if '--json' in sys.argv and sys.argv[1] in ('doctor', 'optimize'):
             print(json.dumps(dict(errors=[str(error)], warnings=[])))
             sys.exit(2)
         sys.exit(str(error))

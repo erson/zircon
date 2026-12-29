@@ -67,6 +67,7 @@ static void print_usage(const char *prog) {
     printf("  reload [PID]       Reload the server for this directory or specify its PID\n");
     printf("  bench DIR          Measure local performance and check each response\n");
     printf("  doctor DIR         Check site quality. Use --report for HTML and JSON\n");
+    puts("  optimize DIR       Precompress site files with gzip and optional Brotli");
     printf("  pack DIR -o FILE   Build a standalone site (see pack --help for targets)\n");
     printf("  init               Create zircon.conf in the current directory\n");
     printf("  check              Check the options and site without starting a server\n");
@@ -457,7 +458,7 @@ static int run_cli(int argc, char *argv[], server_config_t *next) {
     if (argc > 1 && (!strcmp(argv[1], "share") || !strcmp(argv[1], "record") || !strcmp(argv[1], "replay") ||
                      !strcmp(argv[1], "setup") || !strcmp(argv[1], "preview") || !strcmp(argv[1], "worktrees") ||
                      !strcmp(argv[1], "mcp") || !strcmp(argv[1], "bench") || !strcmp(argv[1], "snapshot") || !strcmp(argv[1], "rollback") ||
-                     !strcmp(argv[1], "doctor") || !strcmp(argv[1], "pack"))) {
+                     !strcmp(argv[1], "doctor") || !strcmp(argv[1], "optimize") || !strcmp(argv[1], "pack"))) {
         char exe[PATH_MAX], script[PATH_MAX];
 #ifdef __APPLE__
         uint32_t n = sizeof(exe);

@@ -104,6 +104,7 @@ values. For the two request examples, run curl in another terminal.
 | Mock API | Serve JSON fixtures under /api. | `zircon examples/dist --mock examples/api --port 8080` then `curl http://127.0.0.1:8080/api/users` | `[{"id":1,"name":"Ada"}]` |
 | Network simulation | Show the delay and bandwidth limits for each connection. | `zircon check examples/dist --network 3g` | `latency_ms=300 bytes_per_ms=100` |
 | Doctor | Check local links, metadata, image alt attributes and compression. | `zircon doctor examples/dist --report` | `3 files   3 valid links   0 broken` |
+| [Optimize](docs/guide.md#precompress-a-build) | Estimate transfer savings from gzip and optional Brotli. | `zircon optimize docs/site --dry-run` | Original and compressed byte counts. |
 | [Watch builds](docs/guide.md#watch-a-build-directory) | Repeat checks when site files change. | `zircon doctor examples/dist --watch` | A report after each change. Press Ctrl+C to stop. |
 | [Compare builds](docs/guide.md#compare-two-builds) | Compare the site with the Doctor report saved above. | `zircon doctor examples/dist --compare zircon-report/zircon.json` | `Changes since previous report` |
 | [Size budgets](docs/guide.md#size-budgets-for-ci) | Check the total site size in CI. | `zircon doctor examples/dist --max-bytes 2KiB` | `OK — total: 1208 bytes (limit 2048)` |

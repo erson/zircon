@@ -47,7 +47,7 @@ all: setup $(TARGET) bin/zircon-tools/libzircon.a stage-tools
 .PHONY: stage-tools
 stage-tools: | setup
 	@mkdir -p bin/zircon-tools
-	@set -e; for src in tools/site.py tools/preview.py tools/integrations.py tools/sessions.py skills/zircon/SKILL.md tools/history.py tools/benchmark.py tools/mcp_server.py tools/packed.c; do \
+	@set -e; for src in tools/site.py tools/optimize.py tools/preview.py tools/integrations.py tools/sessions.py skills/zircon/SKILL.md tools/history.py tools/benchmark.py tools/mcp_server.py tools/packed.c; do \
 	    dst=bin/zircon-tools/$${src##*/}; cmp -s "$$src" "$$dst" || cp "$$src" "$$dst"; \
 	done
 
@@ -174,6 +174,7 @@ test-integration: all
 	python3 test/agent.py
 	python3 test/workflows.py
 	python3 test/test_site.py
+	python3 test/optimize.py
 	python3 test/features.py
 	python3 test/reload.py
 	python3 test/history.py

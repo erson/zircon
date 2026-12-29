@@ -23,6 +23,8 @@ remove test binaries and logs. See [fuzzing](../fuzz/README.md) and
 
 - `python3 test/agent.py` checks versioned events, validation, loopback
   restrictions, simultaneous previews, reload and parent pipe shutdown.
+- `python3 test/optimize.py` checks dry runs, stale copies, encoder failures
+  and HTTP delivery. Install the `brotli` command to exercise both formats.
 - `python3 test/features.py` exercises listeners, rules, preflight, hosts,
   mocks, scheduling, reload, cache invalidation, metrics and benchmarking.
 - `python3 test/reload.py` covers acknowledged reload, rejected changes,

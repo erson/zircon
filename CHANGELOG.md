@@ -5,6 +5,8 @@ All notable changes to the Zircon project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Precompress site files with `zircon optimize dist`. Measure gzip and
+  optional Brotli savings with `--dry-run` and refresh stale copies.
 - Run `zircon doctor dist --watch` to check a site after each build.
   Use `--json` for a stream of reports or `--report` to update saved files.
 - Compare two builds with `zircon doctor dist --compare previous.json`.

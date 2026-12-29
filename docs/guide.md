@@ -362,6 +362,46 @@ With a limit set, JSON includes a `budgets` array. Each entry gives the
 metric, measured bytes, limit in bytes and an `exceeded` flag. For the file
 limit, Doctor lists every oversized path or the largest file when all fit.
 
+## Precompress a build
+
+Run Optimize on a finished public build. Stop any process that writes to
+the directory while Optimize runs. Use a dry run first to measure savings
+without writing files to the site.
+
+```sh
+zircon optimize dist --dry-run
+zircon optimize dist
+zircon doctor dist
+```
+
+Optimize keeps each original and adds smaller compressed copies beside it.
+For example, it can create `app.js.gz` and `app.js.br`. Zircon selects a
+fresh copy when the client accepts that encoding. The server needs no
+compressor at request time.
+
+| Option | Behavior |
+| --- | --- |
+| `--format auto` | Use Python's gzip support and the `brotli` command if installed. This is the default. |
+| `--format gzip` | Create only gzip copies. |
+| `--format br` or `--format both` | Require the `brotli` command on PATH. Fail before writing if it is missing. |
+| `--min-size 4KiB` | Process files of at least 4 KiB. The default is 1 KiB. |
+| `--json` | Print counts and transfer estimates as JSON. |
+
+Eligible extensions are `.html`, `.htm`, `.css`, `.js`, `.mjs`, `.json`,
+`.webmanifest`, `.svg`, `.xml`, `.txt` and `.wasm`. Optimize rejects hidden
+entries and symbolic links. It treats nonempty copies with modification
+times at least as recent as the original as current. It does not verify
+their contents. If your build preserves timestamps, use a clean output
+directory. Optimize replaces stale copies one at a time after successful
+compression. If compression would not reduce the size, it leaves any old
+copy untouched.
+
+The report counts eligible originals once. For each one, `transfer_bytes`
+uses the smallest size among the original and the selected formats.
+`saved_bytes` estimates the best possible transfer reduction. Actual
+transfers depend on the client's encoding preferences. Extra copies use
+additional disk space.
+
 ## Sharing a build
 
 For a teammate on the same OS and architecture, use
