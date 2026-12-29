@@ -4,6 +4,10 @@ All notable changes to the Zircon project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Set Doctor size limits for original files, total site size and estimated
+  compressed size. View results in the terminal, HTML and JSON.
+
 ## [1.2.2]
 
 ### Security

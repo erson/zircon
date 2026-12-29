@@ -104,6 +104,7 @@ values. For the two request examples, run curl in another terminal.
 | Mock API | Serve JSON fixtures under /api. | `zircon examples/dist --mock examples/api --port 8080` then `curl http://127.0.0.1:8080/api/users` | `[{"id":1,"name":"Ada"}]` |
 | Network simulation | Show the delay and bandwidth limits for each connection. | `zircon check examples/dist --network 3g` | `latency_ms=300 bytes_per_ms=100` |
 | Doctor | Check local links, metadata, image alt attributes and compression. | `zircon doctor examples/dist --report` | `3 files   3 valid links   0 broken` |
+| [Size budgets](docs/guide.md#size-budgets-for-ci) | Check the total site size in CI. | `zircon doctor examples/dist --max-bytes 2KiB` | `OK — total: 1208 bytes (limit 2048)` |
 | History | Save a snapshot. Check it without replacing files. | `zircon snapshot create --root examples/dist --name first && zircon rollback first --root examples/dist --dry-run` | `first 3 entries` then `Verified 3 entries` |
 | Agent preview | Check the site directory, options and rules without starting a server. | `zircon agent --check examples/dist` | `{"schema":1,"event":"valid","code":"ok"}` |
 | MCP | Give an MCP client access to one public site. | `zircon mcp examples/dist` after [SDK setup](docs/clients.md) | Zircon waits for a client on standard input. The `doctor` result includes `"broken_links": 0`. |

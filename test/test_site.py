@@ -31,6 +31,28 @@ with tempfile.TemporaryDirectory() as tmp:
     assert 'compression' in subprocess.check_output(doctor, text=True)
     gz = gzip.compress(css)
     (root / 'css/site.css.gz').write_bytes(gz)
+    original = (root / 'index.html').stat().st_size
+    total, compressed = original + len(css), original + len(gz)
+    assert 'budgets' not in json.loads(subprocess.check_output(doctor + ['--json']))
+    limits = ['--max-bytes', str(total), '--max-compressed-bytes', str(compressed),
+              '--max-file-bytes', '60000B']
+    result = json.loads(subprocess.check_output(doctor + limits + ['--json']))
+    assert len(result['budgets']) == 3
+    assert all(b['bytes'] == b['limit'] and not b['exceeded'] for b in result['budgets'])
+    for option, limit in [('--max-bytes', str(total-1)), ('--max-compressed-bytes', str(compressed-1)),
+                          ('--max-file-bytes', '1KiB')]:
+        failed = subprocess.run(doctor + [option, limit, '--max-errors', '99'], capture_output=True)
+        assert failed.returncode == 1 and b'Exceeded' in failed.stdout
+    folder = Path(tmp) / 'reports'
+    failed = subprocess.run(doctor + ['--max-file-bytes', '0', '--json', '--report', folder],
+                            capture_output=True)
+    assert failed.returncode == 1
+    result = json.loads(failed.stdout)
+    assert result == json.loads((folder / 'zircon.json').read_text())
+    assert [b['path'] for b in result['budgets']] == ['css/site.css', 'index.html']
+    assert 'Exceeded — css/site.css' in (folder / 'zircon.html').read_text()
+    for invalid in ('-1', '1.5MiB', '12xyz'):
+        assert subprocess.run(doctor + ['--max-bytes', invalid], capture_output=True).returncode == 2
     subprocess.run(pack, check=True)
     assert b"Verified" in subprocess.check_output([app, "--verify"])
     assert subprocess.check_output([app, "--about"]).strip() == b"Zircon site dev"

@@ -279,6 +279,35 @@ Use `--strict` to fail on warnings too. Use `--max-warnings` and `--max-errors` 
 Inspect each file before you delete it. Doctor does not evaluate JavaScript references.
 It checks static markup and cannot assess accessibility at runtime.
 
+### Size budgets for CI
+
+Use any combination of these limits to fail a build that grows too large.
+
+```sh
+zircon doctor dist --max-bytes 5MiB --max-compressed-bytes 2MiB \
+  --max-file-bytes 512KiB --report --json
+```
+
+Use a nonnegative whole number of bytes or add a suffix such as `KiB`,
+`MiB` or `GiB`. One KiB is 1,024 bytes. A size equal to the limit passes.
+If any size exceeds its limit, Doctor writes the reports and exits with
+status 1, even when the warning and error counts are within their limits.
+
+| Option | What Doctor measures |
+| --- | --- |
+| `--max-bytes` | Total size of the original site files |
+| `--max-compressed-bytes` | Estimated size of the whole site after compression |
+| `--max-file-bytes` | Size of each original file |
+
+Doctor excludes `_headers`, `_redirects` and paired `.gz` and `.br` copies
+from the original sizes. The compression estimate uses fresh variants or
+a local gzip estimate for eligible text files of at least 1 KiB. It counts
+other files at their original size. A single page may load only part of the site.
+
+With a limit set, JSON includes a `budgets` array. Each entry gives the
+metric, measured bytes, limit in bytes and an `exceeded` flag. For the file
+limit, Doctor lists every oversized path or the largest file when all fit.
+
 ## Sharing a build
 
 For a teammate on the same OS and architecture, use

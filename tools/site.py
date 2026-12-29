@@ -124,9 +124,28 @@ def inventory(root):
     return files, errors
 
 
+def byte_limit(value):
+    match = re.fullmatch(r'([0-9]+)(B|KiB|MiB|GiB)?', value, re.IGNORECASE)
+    if not match:
+        raise argparse.ArgumentTypeError('Use a whole number of bytes or a size such as 512KiB or 2MiB')
+    unit = (match[2] or 'B').lower()
+    return int(match[1]) * 1024 ** ('b', 'kib', 'mib', 'gib').index(unit)
+
+
 def doctor(files, errors, args):
     total = compressed = links = broken = 0
     warnings, seen = [], {}
+    budgets = []
+    largest_size, largest_path = 0, None
+
+    def check_budget(metric, actual, limit, path=None):
+        if limit is None:
+            return
+        item = dict(metric=metric, bytes=actual, limit=limit, exceeded=actual > limit)
+        if path is not None:
+            item['path'] = path
+        budgets.append(item)
+
     referenced = {'favicon.ico'}
     dynamic = any(name.lower().endswith('.js') for name in files)
     invalid_gzip = set()
@@ -146,6 +165,11 @@ def doctor(files, errors, args):
         if name in CONTROL_FILES:
             continue
         total += size
+        if args.max_file_bytes is not None:
+            if largest_path is None or size > largest_size:
+                largest_size, largest_path = size, name
+            if size > args.max_file_bytes:
+                check_budget('file', size, args.max_file_bytes, name)
         if path.name.lower() in ('package.json', 'package-lock.json', 'zircon.conf') or suffix in ('key', 'pem', 'map', 'bak', 'sql'):
             warnings.append(f'Review private or development file: {name}')
         if suffix not in ASSETS:
@@ -229,6 +253,18 @@ def doctor(files, errors, args):
     report = dict(files=len(files), valid_links=links, broken_links=broken,
                   bytes=total, estimated_compressed_bytes=compressed,
                   errors=errors, warnings=warnings)
+    # List every oversized file, or the largest file if they all fit.
+    if not budgets:
+        check_budget('file', largest_size, args.max_file_bytes, largest_path)
+    check_budget('total', total, args.max_bytes)
+    check_budget('estimated_compressed', compressed, args.max_compressed_bytes)
+    if budgets:
+        report['budgets'] = budgets
+    budget_lines = []
+    for item in budgets:
+        status = 'Exceeded' if item['exceeded'] else 'OK'
+        label = item.get('path', item['metric'].replace('_', ' '))
+        budget_lines.append(f"{status} — {label}: {item['bytes']} bytes (limit {item['limit']})")
     if args.report:
         folder = args.report.resolve()
         if folder == args.root.resolve() or args.root.resolve() in folder.parents:
@@ -237,6 +273,9 @@ def doctor(files, errors, args):
         findings = ''.join(f'<h2>{key.title()} ({len(report[key])})</h2><ul>' +
                            ''.join(f'<li>{escape(item)}</li>' for item in report[key]) + '</ul>'
                            for key in ('errors', 'warnings'))
+        if budget_lines:
+            findings = ('<h2>Size budgets</h2><ul>' +
+                        ''.join(f'<li>{escape(line)}</li>' for line in budget_lines) + '</ul>' + findings)
         page = ('<!doctype html><html lang="en"><meta charset="utf-8">'
                 '<meta name="viewport" content="width=device-width,initial-scale=1">'
                 '<title>Zircon Doctor</title><style>body{max-width:54rem;margin:5% auto;'
@@ -260,7 +299,10 @@ def doctor(files, errors, args):
         for error in errors:
             print('x', error, file=sys.stderr)
         print(f'{total} bytes, estimated compressed {compressed} bytes, savings {total-compressed} bytes')
-    return int(len(errors) > args.max_errors or (args.strict and bool(warnings)) or
+        for line in budget_lines:
+            print(line)
+    return int(any(item['exceeded'] for item in budgets) or
+               len(errors) > args.max_errors or (args.strict and bool(warnings)) or
                (args.max_warnings is not None and len(warnings) > args.max_warnings))
 
 
@@ -334,6 +376,12 @@ def main():
             sub.add_argument('--json', action='store_true', help='Print machine-readable findings')
             sub.add_argument('--report', nargs='?', const=Path('zircon-report'), type=Path,
                              metavar='DIR', help='Save HTML and JSON outside the site (default: zircon-report)')
+            sub.add_argument('--max-bytes', type=byte_limit, metavar='SIZE',
+                             help='Limit total original size (bytes, KiB, MiB or GiB)')
+            sub.add_argument('--max-compressed-bytes', type=byte_limit, metavar='SIZE',
+                             help='Limit estimated compressed size')
+            sub.add_argument('--max-file-bytes', type=byte_limit, metavar='SIZE',
+                             help='Limit each original file size')
             sub.add_argument('--max-warnings', type=int, help='Fail if the number of warnings exceeds this limit')
             sub.add_argument('--max-errors', default=0, type=int, help='Fail if the number of errors exceeds this limit (default: 0)')
             sub.add_argument('--strict', action='store_true', help='Fail on any warning or error')
