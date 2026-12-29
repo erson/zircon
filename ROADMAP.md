@@ -37,6 +37,8 @@ The default build stays on HTTP/1.x. HTTP/3 and Windows remain research.
 
 | Version | Date | Highlights |
 |---------|------|------------|
-| **v1.2-dev** | Current | Event backends, worker threads and static serving improvements |
+| **v1.2.2** | Source tree | Request timeouts, per-client connection limits and metrics protection |
+| **v1.2.1** | 2026-12-29 | Server cleanup and platform information regression tests |
+| **v1.2.0** | 2026-12-29 | Agent previews, Doctor reports, Pack and local sharing |
 | **v1.1.0** | 2025-03-30 | MIME detection, ETag, improved tests |
 | **v1.0.0** | Initial | Basic HTTP server, rate limiting, path traversal prevention |

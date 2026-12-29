@@ -26,8 +26,12 @@ Zircon   http://127.0.0.1:8080
 
 ## Try it
 
-On Apple silicon or glibc Linux (ARM64 or x86-64), use the
-[installer](https://github.com/erson/zircon/releases/latest/download/install.sh).
+This checkout targets [v1.2.2](CHANGELOG.md#122). To run this version,
+[build from source](#build-from-source).
+
+On Apple silicon or glibc Linux (ARM64 or x86-64), the command below runs
+the [installer](https://github.com/erson/zircon/releases/latest/download/install.sh)
+from the [latest published release](https://github.com/erson/zircon/releases/latest).
 The site tools need Python 3.10 or later.
 
 ```sh
