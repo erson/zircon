@@ -9,4 +9,7 @@ make sanitize
 tools/package.sh "$revision"
 for sum in artifacts/v*/*-linux-x64.*.sha256; do
     sha256sum -c "$sum"
+    # Keep checksums usable after the artifact leaves the runner workspace.
+    sed -i 's|  .*/|  |' "$sum"
+    (cd "$(dirname "$sum")" && sha256sum -c "$(basename "$sum")")
 done
