@@ -279,6 +279,37 @@ Use `--strict` to fail on warnings too. Use `--max-warnings` and `--max-errors` 
 Inspect each file before you delete it. Doctor does not evaluate JavaScript references.
 It checks static markup and cannot assess accessibility at runtime.
 
+### Compare two builds
+
+Save a Doctor report before you change the site. Run Doctor again after
+you rebuild the same directory.
+
+```sh
+zircon doctor dist --report reports/before
+# Rebuild dist here.
+zircon doctor dist --compare reports/before/zircon.json --report reports/after
+```
+
+Keep both report directories outside the site. Use separate directories
+so you can inspect the original results. You can also use the JSON printed
+by an earlier `--json` run as the comparison file.
+
+Doctor subtracts the previous values from the current values. For example,
+`Bytes: -2048` means the site shrank by 2 KiB. The comparison covers
+original and estimated compressed bytes, files, valid links and broken
+links. It lists new and resolved errors and warnings even when the counts
+stay the same. Doctor matches the full message, including paths and line
+numbers. Moving a link to another line can produce a resolved finding
+and a new one.
+
+With `--json`, read `comparison.delta`, `comparison.new` and
+`comparison.resolved`. Each of the last two contains `errors` and
+`warnings` arrays. The current report can serve as the next comparison
+file. Earlier comparisons and size limits do not carry over.
+
+Comparing reports does not change the exit status for current findings.
+Existing errors still count. To fail a build on size, set a limit below.
+
 ### Size budgets for CI
 
 Use any combination of these limits to fail a build that grows too large.

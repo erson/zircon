@@ -5,6 +5,8 @@ All notable changes to the Zircon project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Compare two builds with `zircon doctor dist --compare previous.json`.
+  Review size and link changes along with new and resolved findings.
 - Set Doctor size limits for original files, total site size and estimated
   compressed size. View results in the terminal, HTML and JSON.
 

@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import zlib
+from collections import Counter
 from html.parser import HTMLParser
 from html import escape
 from pathlib import Path
@@ -130,6 +131,45 @@ def byte_limit(value):
         raise argparse.ArgumentTypeError('Use a whole number of bytes or a size such as 512KiB or 2MiB')
     unit = (match[2] or 'B').lower()
     return int(match[1]) * 1024 ** ('b', 'kib', 'mib', 'gib').index(unit)
+
+
+DOCTOR_METRICS = ('bytes', 'estimated_compressed_bytes', 'files', 'valid_links', 'broken_links')
+
+
+def compare_reports(current, path):
+    if not path.is_file():
+        raise ValueError(f'Expected a Doctor JSON report file: {path}')
+    try:
+        previous = json.loads(path.read_text(encoding='utf-8'))
+    except (ValueError, RecursionError) as error:
+        raise ValueError(f'Invalid Doctor JSON report: {path}') from error
+    if not isinstance(previous, dict):
+        raise ValueError(f'Expected a Doctor report object: {path}')
+    delta = {}
+    for key in DOCTOR_METRICS:
+        if type(previous.get(key)) is not int or previous[key] < 0:
+            raise ValueError(f'Invalid or missing {key} in Doctor report: {path}')
+        delta[key] = current[key] - previous[key]
+    comparison = {'delta': delta, 'new': {}, 'resolved': {}}
+    for key in ('errors', 'warnings'):
+        entries = previous.get(key)
+        if not isinstance(entries, list) or not all(isinstance(s, str) for s in entries):
+            raise ValueError(f'Invalid or missing {key} in Doctor report: {path}')
+        # A repeated URL on the same line can produce identical findings.
+        before, after = Counter(entries), Counter(current[key])
+        comparison['new'][key] = list((after - before).elements())
+        comparison['resolved'][key] = list((before - after).elements())
+    return comparison
+
+
+def comparison_summary(comparison):
+    for key, change in comparison['delta'].items():
+        yield f"{key.replace('_', ' ').capitalize()}: {change:+d}"
+    for group in ('new', 'resolved'):
+        for key, messages in comparison[group].items():
+            yield f'{group.capitalize()} {key}: {len(messages)}'
+            for message in messages:
+                yield '  ' + (message if message.isprintable() else repr(message))
 
 
 def doctor(files, errors, args):
@@ -253,6 +293,10 @@ def doctor(files, errors, args):
     report = dict(files=len(files), valid_links=links, broken_links=broken,
                   bytes=total, estimated_compressed_bytes=compressed,
                   errors=errors, warnings=warnings)
+    changes = []
+    if args.compare:
+        report['comparison'] = compare_reports(report, args.compare)
+        changes = list(comparison_summary(report['comparison']))
     # List every oversized file, or the largest file if they all fit.
     if not budgets:
         check_budget('file', largest_size, args.max_file_bytes, largest_path)
@@ -269,6 +313,8 @@ def doctor(files, errors, args):
         folder = args.report.resolve()
         if folder == args.root.resolve() or args.root.resolve() in folder.parents:
             raise ValueError('Choose a report directory outside the public site')
+        if args.compare and args.compare.resolve() in (folder/'zircon.json', folder/'zircon.html'):
+            raise ValueError('Choose a different report directory to preserve the comparison file')
         folder.mkdir(parents=True, exist_ok=True)
         findings = ''.join(f'<h2>{key.title()} ({len(report[key])})</h2><ul>' +
                            ''.join(f'<li>{escape(item)}</li>' for item in report[key]) + '</ul>'
@@ -276,6 +322,9 @@ def doctor(files, errors, args):
         if budget_lines:
             findings = ('<h2>Size budgets</h2><ul>' +
                         ''.join(f'<li>{escape(line)}</li>' for line in budget_lines) + '</ul>' + findings)
+        if changes:
+            findings = ('<h2>Changes since previous report</h2><ul>' +
+                        ''.join(f'<li>{escape(line)}</li>' for line in changes) + '</ul>' + findings)
         page = ('<!doctype html><html lang="en"><meta charset="utf-8">'
                 '<meta name="viewport" content="width=device-width,initial-scale=1">'
                 '<title>Zircon Doctor</title><style>body{max-width:54rem;margin:5% auto;'
@@ -301,6 +350,8 @@ def doctor(files, errors, args):
         print(f'{total} bytes, estimated compressed {compressed} bytes, savings {total-compressed} bytes')
         for line in budget_lines:
             print(line)
+        if changes:
+            print('Changes since previous report', *changes, sep='\n')
     return int(any(item['exceeded'] for item in budgets) or
                len(errors) > args.max_errors or (args.strict and bool(warnings)) or
                (args.max_warnings is not None and len(warnings) > args.max_warnings))
@@ -374,6 +425,8 @@ def main():
         sub.add_argument('root', type=Path)
         if command == 'doctor':
             sub.add_argument('--json', action='store_true', help='Print machine-readable findings')
+            sub.add_argument('--compare', type=Path, metavar='FILE',
+                             help='Compare sizes, counts and findings with a previous Doctor JSON report')
             sub.add_argument('--report', nargs='?', const=Path('zircon-report'), type=Path,
                              metavar='DIR', help='Save HTML and JSON outside the site (default: zircon-report)')
             sub.add_argument('--max-bytes', type=byte_limit, metavar='SIZE',

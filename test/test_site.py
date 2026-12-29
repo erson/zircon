@@ -11,6 +11,57 @@ from pathlib import Path
 
 zircon = Path('bin/zircon').resolve()
 with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    site = base / 'public'
+    site.mkdir()
+    index = site / 'index.html'
+    link = '<a href="lost.html">lost</a>'
+    index.write_text(link * 2)
+    doctor = [zircon, 'doctor', site]
+    prior = base / 'before' / 'zircon.json'
+    before = json.loads(subprocess.check_output(doctor + [
+        '--max-errors', '2', '--json', '--report', prior.parent]))
+    assert 'comparison' not in before and before['broken_links'] == 2
+    compare = doctor + ['--compare', prior]
+    unchanged = subprocess.run(compare + ['--json'], capture_output=True)
+    assert unchanged.returncode == 1  # Existing errors still count.
+    diff = json.loads(unchanged.stdout)['comparison']
+    assert not any(diff['delta'].values()) and diff['new'] == diff['resolved'] == dict(errors=[], warnings=[])
+
+    index.write_text(link + '<title>Page</title><a href="new.html">new</a>')
+    (site / 'extra.map').write_text('abc')
+    out = base / 'after'
+    current = json.loads(subprocess.check_output(compare + [
+        '--json', '--report', out, '--max-errors', '2']))
+    assert current == json.loads((out / 'zircon.json').read_text())
+    diff = current['comparison']
+    growth = index.stat().st_size + 3 - before['bytes']
+    assert diff['delta'] == dict(bytes=growth, estimated_compressed_bytes=growth,
+                                 files=1, valid_links=0, broken_links=0)
+    assert diff['resolved']['errors'] == before['errors'][:1]
+    assert len(diff['new']['errors']) == 1 and 'new.html' in diff['new']['errors'][0]
+    assert any('extra.map' in msg for msg in diff['new']['warnings'])
+    assert diff['resolved']['warnings'] == ['Missing title: index.html']
+    assert 'Resolved errors: 1' in (out / 'zircon.html').read_text()
+    assert subprocess.run(compare + ['--report', prior.parent], capture_output=True).returncode != 0
+    assert json.loads(prior.read_text()) == before
+
+    index.write_text('')
+    (site / 'extra.map').unlink()
+    assert 'Files: -1' in subprocess.check_output(doctor + ['--compare', out / 'zircon.json'], text=True)
+    before['warnings'].append('<script>alert(1)</script>')
+    prior.write_text(json.dumps(before))
+    subprocess.run(compare + ['--report', out], check=True, capture_output=True)
+    assert '&lt;script&gt;' in (out / 'zircon.html').read_text()
+    for malformed in ('{', '[]', '{}', json.dumps(dict(before, bytes=True)),
+                      json.dumps(dict(before, errors=[{}]))):
+        prior.write_text(malformed)
+        result = subprocess.run(compare + ['--json'], capture_output=True)
+        assert result.returncode == 2 and json.loads(result.stdout)['errors']
+    prior.unlink()
+    assert subprocess.run(compare + ['--json'], capture_output=True).returncode == 2
+
+with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp) / 'site'
     app = Path(tmp) / 'my app'
     (root / 'css').mkdir(parents=True)
