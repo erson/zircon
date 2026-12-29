@@ -4,9 +4,28 @@ Thanks for helping with Zircon. This project is an experimental, AI-assisted C
 systems-programming project, so contributions should prioritize correctness,
 reproducibility, and precise claims over feature breadth.
 
-## Before submitting changes
+## First contributions
 
-Please run, at minimum:
+Read the [community guidelines](CODE_OF_CONDUCT.md). Pick a small task
+below or check [issues for new contributors](https://github.com/erson/zircon/labels/good%20first%20issue).
+For larger changes, [discuss your approach](https://github.com/erson/zircon/discussions/categories/ideas)
+before you start.
+
+| Task | Where to start | What to include |
+| --- | --- | --- |
+| Test a release on another machine | [Quick start](README.md#try-it) | OS, CPU, version and the first command that needs clarification |
+| Improve a framework example | [Guide](docs/guide.md) | Build command, output directory and a verified preview command |
+| Add a Doctor regression test | [Site tests](test/test_site.py) | A tiny local fixture and the expected finding |
+| Verify compression on Linux or macOS | [Optimize tests](test/optimize.py) | Results with and without the optional Brotli command |
+
+Fork the repository, create a branch and open a pull request against
+`main`. Describe what changed and how you tested it. For documentation,
+check the links and run any example you changed.
+
+## Before submitting code changes
+
+[Build from source](README.md#build-from-source). Run these checks in order
+because they share build directories:
 
 ```bash
 make strict
@@ -41,7 +60,8 @@ clear manual verification path.
 
 ## Reporting issues
 
-For non-sensitive issues, open a GitHub issue with:
+Use the [issue forms](https://github.com/erson/zircon/issues/new/choose)
+for non-sensitive reports. For a bug, include the following details.
 
 - commit hash
 - OS and compiler
@@ -50,7 +70,7 @@ For non-sensitive issues, open a GitHub issue with:
 - expected behavior
 - actual behavior
 
-A dedicated `SECURITY.md` with vulnerability reporting guidance is planned in a
-follow-up hardening step.
+[Report vulnerabilities privately](SECURITY.md). For setup questions, see
+[Support](SUPPORT.md).
 
 See the [test matrix](test/README.md), [architecture](docs/architecture.md) and [release checklist](docs/release.md).

@@ -2,14 +2,7 @@
 
 # Zircon
 
-[![Security checks: Claude Mythos 5.2](docs/security-badge.svg)](docs/threat-model.md#security-checks)
-
-**Preview, inspect and package websites from your terminal.**
-
-> Security checks for this repository are done with Claude Mythos 5.2. The model
-> reads the code, tests the running server and records its findings in the
-> [threat model](docs/threat-model.md#security-checks). These checks do not
-> replace an independent audit.
+**Preview, check, optimize and package static sites from your terminal.**
 
 Share a static site with a teammate as one executable. A coding agent can
 start a local preview, check links and stop its own server.
@@ -22,12 +15,14 @@ Zircon   http://127.0.0.1:8080
 ```
 
 [Get started](#try-it) · [Agent setup](docs/clients.md) · [Guide](docs/guide.md) ·
-[Benchmark](docs/comparison.md) · [Changelog](CHANGELOG.md)
+[Benchmark](docs/comparison.md) · [Changelog](CHANGELOG.md) ·
+[Get help](SUPPORT.md) · [Contribute](CONTRIBUTING.md)
 
 ## Try it
 
-This checkout targets [v1.2.2](CHANGELOG.md#122). To run this version,
-[build from source](#build-from-source).
+For `optimize` and Doctor's watch mode, comparisons and size budgets,
+[build from source](#build-from-source). See [unreleased changes](CHANGELOG.md#unreleased)
+for features that are still on the development branch.
 
 On Apple silicon or glibc Linux (ARM64 or x86-64), the command below runs
 the [installer](https://github.com/erson/zircon/releases/latest/download/install.sh)
@@ -139,7 +134,21 @@ machine, you can open it without rebuilding the project.
 
 **Built to outlast the stack.** Run `zircon --about` to see the crystal in your terminal.
 
+## Join the community
+
+[Ask a question](https://github.com/erson/zircon/discussions/categories/q-a),
+[show what you built](https://github.com/erson/zircon/discussions/categories/show-and-tell)
+or [propose an idea](https://github.com/erson/zircon/discussions/categories/ideas).
+You can help by testing a build or improving an example without writing C.
+See [first contributions](CONTRIBUTING.md#first-contributions) and the
+[community guidelines](CODE_OF_CONDUCT.md).
+
+[Report a bug](https://github.com/erson/zircon/issues/new/choose) or
+[report a security issue privately](SECURITY.md).
+
 ## Scope and verification
+
+[![Security checks: Claude Mythos 5.2](docs/security-badge.svg)](docs/threat-model.md#security-checks)
 
 Zircon is an experimental local development tool written in C with Python
 companions. The default server uses HTTP/1.x on loopback. See the

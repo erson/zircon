@@ -1,0 +1,37 @@
+name: Bug report
+description: Report a reproducible problem with Zircon.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Remove credentials, private paths and personal data.
+        [Report suspected vulnerabilities privately](https://github.com/erson/zircon/security/advisories/new).
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the OS, CPU, installation method and Zircon version or commit. For server issues, include the event backend from `zircon --platform-info`.
+      placeholder: Debian 13, x86_64, source build, commit abc1234, epoll
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Give the smallest example you can share. Include the command and any settings it needs.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened instead?
+      description: Include relevant output and the exit code if available.
+    validations:
+      required: true

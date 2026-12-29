@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/erson/zircon/security/advisories/new
+    about: Send sensitive details directly to the maintainers.
+  - name: Ask a question
+    url: https://github.com/erson/zircon/discussions/categories/q-a
+    about: Get help with installation, configuration and site builds.
+  - name: Share a project
+    url: https://github.com/erson/zircon/discussions/categories/show-and-tell
+    about: Show a site, integration or example built with Zircon.
