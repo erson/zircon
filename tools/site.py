@@ -7,8 +7,10 @@ import hashlib
 import gzip
 import re
 import os
+import stat
 import subprocess
 import sys
+import time
 import zlib
 from collections import Counter
 from html.parser import HTMLParser
@@ -357,6 +359,54 @@ def doctor(files, errors, args):
                (args.max_warnings is not None and len(warnings) > args.max_warnings))
 
 
+def site_sample(files, errors):
+    stamps = {}
+    for name, path in files.items():
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            return None  # Entry changed type after inventory. Retry next poll.
+        stamps[name] = (info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    return stamps, sorted(errors)
+
+
+def watch_doctor(args):
+    """Poll metadata only. Wait for two matching samples after a change."""
+    last = pending = None
+    waiting = False
+    status = 0
+    if not args.json:
+        print('Watching site files. Press Ctrl+C to stop.', file=sys.stderr)
+    try:
+        while True:
+            if args.root.is_symlink():
+                raise ValueError('Do not use a symbolic link as the watched site.')
+            if not args.root.is_dir():
+                if not waiting:
+                    print('Waiting for the site directory to return...', file=sys.stderr)
+                waiting = True
+                pending = None
+                time.sleep(0.5)
+                continue
+            try:
+                files, errors = inventory(args.root)
+                sample = site_sample(files, errors)
+                stable_change = sample == pending and (waiting or sample != last)
+                if sample is not None and (last is None or stable_change):
+                    status = doctor(files, errors, args)
+                    sys.stdout.flush()
+                    last = sample
+                    waiting = False
+                pending = sample
+            except (FileNotFoundError, NotADirectoryError) as error:
+                # Build tools can replace files between inventory and inspection.
+                if not error.filename or not Path(error.filename).absolute().is_relative_to(args.root.absolute()):
+                    raise
+                pending = None
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        return status
+
+
 def pack(files, args):
     output = args.o
     host = ({"Darwin": "macos", "Linux": "linux"}.get(platform.system(), "") + "-" +
@@ -425,6 +475,8 @@ def main():
         sub.add_argument('root', type=Path)
         if command == 'doctor':
             sub.add_argument('--json', action='store_true', help='Print machine-readable findings')
+            sub.add_argument('--watch', action='store_true',
+                             help='Repeat checks when site files change. Use Ctrl+C to stop')
             sub.add_argument('--compare', type=Path, metavar='FILE',
                              help='Compare sizes, counts and findings with a previous Doctor JSON report')
             sub.add_argument('--report', nargs='?', const=Path('zircon-report'), type=Path,
@@ -487,6 +539,8 @@ def main():
         args.root = preview.detect(Path.cwd())[1]
     if not args.root.is_dir() or args.root.is_symlink():
         raise ValueError('Specify an existing site directory. Do not use a symbolic link.')
+    if args.cmd == 'doctor' and args.watch:
+        return watch_doctor(args)
     files, errors = inventory(args.root)
     if args.cmd == 'doctor':
         return doctor(files, errors, args)

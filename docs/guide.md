@@ -279,6 +279,29 @@ Use `--strict` to fail on warnings too. Use `--max-warnings` and `--max-errors` 
 Inspect each file before you delete it. Doctor does not evaluate JavaScript references.
 It checks static markup and cannot assess accessibility at runtime.
 
+### Watch a build directory
+
+Start Doctor after the first build creates your output directory.
+
+```sh
+zircon doctor dist --watch --report reports/current --max-file-bytes 512KiB
+```
+
+Doctor checks the site immediately. It then polls file metadata every
+half second and checks the site again after two matching samples of a
+changed directory. If your build removes the directory, Doctor waits
+for it to return. A build that changes files continuously can delay the
+next check.
+
+Each completed check replaces the HTML and JSON reports. Refresh the
+HTML page to see the latest results. To compare each build with the same
+saved report, add `--compare reports/before/zircon.json`. Keep reports
+outside the watched site.
+
+Use `--watch --json` to stream one JSON object per check on stdout.
+Doctor keeps watching after a failed check. Press Ctrl+C to stop.
+The exit status is 0 if the last completed check passed or 1 if it failed.
+
 ### Compare two builds
 
 Save a Doctor report before you change the site. Run Doctor again after

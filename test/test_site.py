@@ -2,7 +2,9 @@
 import gzip
 import json
 import http.client
+import select
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -10,6 +12,58 @@ import time
 from pathlib import Path
 
 zircon = Path('bin/zircon').resolve()
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    site = base / 'dist'
+    site.mkdir()
+    index = site / 'index.html'
+    index.write_text('<a href="a.txt">a</a>')
+    doctor = [zircon, 'doctor', site]
+    prior = base / 'previous.json'
+    prior.write_bytes(subprocess.run(doctor + ['--json'], capture_output=True, check=False).stdout)
+    out = base / 'reports'
+    watch = doctor + ['--watch', '--json', '--report', out, '--compare', prior, '--max-file-bytes', '64']
+    with subprocess.Popen(watch, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+        def next_report():
+            assert select.select([child.stdout], [], [], 8)[0], 'Timed out waiting for Doctor'
+            row = json.loads(child.stdout.readline())
+            assert row == json.loads((out / 'zircon.json').read_text())
+            return row
+
+        try:
+            assert next_report()['broken_links'] == 1
+            assert not select.select([child.stdout], [], [], 1.2)[0]
+            (site / 'a.txt').write_text('ok')
+            fixed = next_report()
+            assert fixed['comparison']['delta']['broken_links'] == -1
+            assert len(fixed['comparison']['resolved']['errors']) == 1
+            index.write_text('<a href="b.txt">b</a>')  # Same byte count.
+            assert 'b.txt' in next_report()['errors'][0]
+            (site / 'a.txt').unlink()
+            assert next_report()['files'] == 1
+            site.rename(base / 'old')
+            assert select.select([child.stderr], [], [], 5)[0]
+            assert b'Waiting' in child.stderr.readline()
+            site.mkdir()
+            index.write_text('x' * 65)
+            assert next_report()['budgets'][0]['exceeded']
+            child.send_signal(signal.SIGINT)
+            assert child.wait(timeout=5) == 1
+            assert not child.stderr.read()
+        finally:
+            if child.poll() is None:
+                child.kill()
+
+    with subprocess.Popen(doctor + ['--watch', '--json'], stdout=subprocess.PIPE) as child:
+        try:
+            assert select.select([child.stdout], [], [], 5)[0]
+            assert not json.loads(child.stdout.readline())['errors']
+            child.send_signal(signal.SIGINT)
+            assert child.wait(timeout=5) == 0
+        finally:
+            if child.poll() is None:
+                child.kill()
+
 with tempfile.TemporaryDirectory() as tmp:
     base = Path(tmp)
     site = base / 'public'

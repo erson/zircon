@@ -5,6 +5,8 @@ All notable changes to the Zircon project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Run `zircon doctor dist --watch` to check a site after each build.
+  Use `--json` for a stream of reports or `--report` to update saved files.
 - Compare two builds with `zircon doctor dist --compare previous.json`.
   Review size and link changes along with new and resolved findings.
 - Set Doctor size limits for original files, total site size and estimated
