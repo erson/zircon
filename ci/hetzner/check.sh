@@ -1,0 +1,12 @@
+#!/bin/sh
+# Run from a clean, trusted Zircon checkout inside the Linux runner.
+set -eu
+revision=${1:?specify the full source commit}
+make strict
+bin/zircon --platform-info
+make test
+make sanitize
+tools/package.sh "$revision"
+for sum in artifacts/v*/*-linux-x64.*.sha256; do
+    sha256sum -c "$sum"
+done
