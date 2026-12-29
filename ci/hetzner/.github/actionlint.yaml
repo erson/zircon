@@ -1,2 +1,2 @@
 self-hosted-runner:
-  labels: [zircon-hetzner]
+  labels: [erson-zircon-ci-hetzner-x64]
